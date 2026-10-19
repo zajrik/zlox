@@ -772,7 +772,7 @@ pub fn freeInternedConstants(self: *Self) void {
     var keys: Table.KeyIterator = self.strings.keys();
     while (keys.next()) |it| {
         const obj: *Obj = it.toObj();
-        if (obj.flags.is_constant) obj.destroy();
+        if (obj.meta.is_constant) obj.destroy();
     }
 }
 

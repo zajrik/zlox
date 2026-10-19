@@ -29,7 +29,7 @@ hash: u32 = 0,
 /// Free allocated memory owned by this obj.
 pub fn destroy(self: *const Self) void {
     defer mem.destroy(self);
-    if (!self.obj.flags.is_constant) mem.free(self.chars);
+    if (!self.obj.meta.is_constant) mem.free(self.chars);
 }
 
 /// Cast this `Obj.Variant` pointer to a raw `Obj` pointer.

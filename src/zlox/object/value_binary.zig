@@ -58,33 +58,33 @@ pub const Value = packed struct(u64) {
     /// Bitmask of the sign bit of an f64, represented as u64.
     ///
     /// Indicates the value is an obj pointer.
-    const MaskSign: u64 = 0b1000000000000000000000000000000000000000000000000000000000000000;
+    const mask_sign: u64 = 0b1000000000000000000000000000000000000000000000000000000000000000;
 
     /// Bitmask of the QNaN bits (+1 bit) of an f64, represented as u64.
     ///
     /// Indicates the value is one of the tagged variants (nil, true, false).
-    const MaskQnan: u64 = 0b0111111111111100000000000000000000000000000000000000000000000000;
+    const mask_qnan: u64 = 0b0111111111111100000000000000000000000000000000000000000000000000;
 
     /// Bitmask of sign bit + QNaN bits for casting object pointers.
-    const MaskObj: u64 = MaskSign | MaskQnan;
+    const mask_obj: u64 = mask_sign | mask_qnan;
 
     /// Tag bitmask indicating a `nil` value.
-    const TagNil: u3 = 0b001;
+    const tag_nil: u3 = 0b001;
 
     /// Tag bits indicating a `true` value.
-    const TagTrue: u3 = 0b010;
+    const tag_true: u3 = 0b010;
 
     /// Tag bitmask indicating a `false` value.
-    const TagFalse: u3 = 0b011;
+    const tag_false: u3 = 0b011;
 
     /// The constant `nil` lox Value.
-    pub const Nil: Value = .{ .val = MaskQnan | TagNil };
+    pub const Nil: Value = .{ .val = mask_qnan | tag_nil };
 
     /// The constant `true` lox Value.
-    pub const True: Value = .{ .val = MaskQnan | TagTrue };
+    pub const True: Value = .{ .val = mask_qnan | tag_true };
 
     /// The constant `false` lox Value.
-    pub const False: Value = .{ .val = MaskQnan | TagFalse };
+    pub const False: Value = .{ .val = mask_qnan | tag_false };
 
     /// Creates a bool `Value` from the given `boolean`.
     pub fn Bool(boolean: Value.Variant(.bool)) Value {
@@ -98,7 +98,7 @@ pub const Value = packed struct(u64) {
 
     /// Creates an object `Value` from the given `obj`.
     pub fn Object(obj: Value.Variant(.obj)) Value {
-        return .{ .val = MaskObj | @intFromPtr(obj) };
+        return .{ .val = mask_obj | @intFromPtr(obj) };
     }
 
     /// Returns whether this value is of type `T`.
@@ -106,8 +106,8 @@ pub const Value = packed struct(u64) {
         return switch (T) {
             .nil => self == Nil,
             .bool => self.val | 1 == False.val,
-            .number => self.val & MaskQnan != MaskQnan,
-            .obj => self.val & MaskObj == MaskObj,
+            .number => self.val & mask_qnan != mask_qnan,
+            .obj => self.val & mask_obj == mask_obj,
         };
     }
 
@@ -201,7 +201,7 @@ pub const Value = packed struct(u64) {
             .nil => Nil,
             .bool => self == True,
             .number => @bitCast(self),
-            .obj => @ptrFromInt(self.val & ~MaskObj),
+            .obj => @ptrFromInt(self.val & ~mask_obj),
         };
     }
 

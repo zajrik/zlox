@@ -131,8 +131,9 @@ pub fn markValue(self: *Self, value: *Value) !void {
 
 /// Mark the given object as alive, allowing it to live through this GC cycle.
 pub fn markObject(self: *Self, obj: *Obj) !void {
-    if (obj.flags.is_alive) return;
-    obj.flags.is_alive = true;
+    if (obj.meta.gc_marked) return;
+
+    obj.meta.gcMark();
 
     // Add objects with additional references to the stack to visit next
     switch (obj.type) {
@@ -216,8 +217,8 @@ pub fn sweep(self: *const Self) void {
     var iter: Heap.Iterator = self.vm.heap.iter();
     while (iter.next()) |it| {
         // Unmark marked object and advance
-        if (it.flags.is_constant or it.flags.is_alive) {
-            it.flags.is_alive = false;
+        if (it.meta.is_constant or it.meta.gc_marked) {
+            it.meta.gcUnmark();
             continue;
         }
 
@@ -233,7 +234,7 @@ pub fn sweep(self: *const Self) void {
 pub fn sweepTable(_: *const Self, table: *Table) void {
     for (table.entries) |entry| {
         if (entry.key) |key| {
-            if (key.obj.flags.is_constant or key.obj.flags.is_alive) continue;
+            if (key.obj.meta.is_constant or key.obj.meta.gc_marked) continue;
             _ = table.delete(key);
         }
     }

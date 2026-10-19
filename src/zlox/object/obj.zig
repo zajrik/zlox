@@ -8,7 +8,7 @@ const debug = zlox.debug;
 
 pub const Type = @import("type.zig").Type;
 pub const Variant = @import("variant.zig").Variant;
-pub const Flags = @import("flags.zig").Flags;
+pub const Meta = @import("meta.zig").Meta;
 
 pub const Closure = @import("closure.zig");
 pub const Function = @import("function.zig");
@@ -30,8 +30,8 @@ const Self: type = @This();
 /// The type tag of this lox object.
 type: Type,
 
-/// Bit-flags carrying extra data about this lox object.
-flags: Flags = .{},
+/// Metadata associated with this lox object.
+meta: Meta = .{},
 
 /// Doubly-linked-list node through which this object may be linked to the virtual
 /// heap (if it is not a compile-time constant).
@@ -64,7 +64,7 @@ pub fn create(comptime T: Type, variant: Variant(T)) !*Variant(T) {
 /// should be owned and cleaned up by the chunk they're compiled to.
 pub fn createConstant(comptime T: Type, variant: Variant(T)) !*Variant(T) {
     const object: *Variant(T) = try create(T, variant);
-    object.obj.flags.is_constant = true;
+    object.obj.meta.is_constant = true;
     return object;
 }
 
@@ -106,7 +106,7 @@ pub fn destroy(self: *Self) void {
 
     if (comptime debug.obj_free) std.debug.print(
         "freeing {s}obj({any}) [{*}] {f}\n",
-        .{ if (self.flags.is_constant) "const " else "", self.type, self, self },
+        .{ if (self.meta.is_constant) "const " else "", self.type, self, self },
     );
 }
 

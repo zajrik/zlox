@@ -1,30 +1,21 @@
 const std = @import("std");
 const zlox = @import("../.lib.zig");
 
-const Type = zlox.object.Obj.Type;
-
-const String = zlox.object.Obj.String;
-const Function = zlox.object.Obj.Function;
-const Closure = zlox.object.Obj.Closure;
-const Native = zlox.object.Obj.Native;
-const Upvalue = zlox.object.Obj.Upvalue;
-const Class = zlox.object.Obj.Class;
-const Instance = zlox.object.Obj.Instance;
-const Method = zlox.object.Obj.Method;
+const Obj = zlox.object.Obj;
 
 const comptimePrint = std.fmt.comptimePrint;
 
 /// `Obj` variant payload type for the given object `type`.
-pub fn Variant(comptime T: Type) type {
+pub fn Variant(comptime T: Obj.Type) type {
     const obj_type: type = switch (T) {
-        .string => String,
-        .function => Function,
-        .closure => Closure,
-        .native => Native,
-        .upvalue => Upvalue,
-        .class => Class,
-        .instance => Instance,
-        .method => Method,
+        .string => Obj.String,
+        .function => Obj.Function,
+        .closure => Obj.Closure,
+        .native => Obj.Native,
+        .upvalue => Obj.Upvalue,
+        .class => Obj.Class,
+        .instance => Obj.Instance,
+        .method => Obj.Method,
     };
 
     // Enforce obj fields
