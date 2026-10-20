@@ -57,7 +57,7 @@ fn strat(
 
 /// Returns the `ParseStrategy` for the given `token`.
 pub fn forToken(token: Token) Self {
-    return strategies[@intFromEnum(token.type)];
+    return strategies[@backingInt(token.type)];
 }
 
 // zig fmt: off
@@ -133,7 +133,7 @@ const strategies: [token_count]Self = .{
 // Ensure parsing strategies are correctly ordered for indexing by token
 comptime {
     for (strategies, 0..) |strategy, actual_index| {
-        const expected_index: u8 = @intFromEnum(strategy.token);
+        const expected_index: u8 = @backingInt(strategy.token);
 
         if (actual_index == expected_index) continue;
 

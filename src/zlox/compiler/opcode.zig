@@ -253,12 +253,12 @@ pub const OpCode = enum(u8) {
 
     /// Convert the given byte `value` to its equivalent `OpCode` value.
     pub inline fn fromByte(value: u8) OpCode {
-        return @enumFromInt(value);
+        return @fromBackingInt(value);
     }
 
     /// Convert this opcode to its equivalent `u8` byte value.
     pub inline fn toByte(self: OpCode) u8 {
-        return @intFromEnum(self);
+        return @backingInt(self);
     }
 
     /// Convert this opcode to a string representation.

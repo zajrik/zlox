@@ -13,7 +13,7 @@ const printf = std.debug.print;
 // =================================================================================================
 
 /// Whether we've compiled in debug mode.
-pub const is_debug_mode: bool = builtin.mode == .Debug;
+pub const is_debug_mode: bool = builtin.mode == .debug;
 
 /// Whether the vm should print instruction traces during execution.
 pub const trace_execution: bool = is_debug_mode and true;
@@ -71,7 +71,7 @@ pub fn disassembleInstruction(chunk: *Chunk, offset: usize) usize {
         printf("{:4} ", .{chunk.lineAt(offset)});
     }
 
-    const instruction: OpCode = @enumFromInt(chunk.instructionAt(offset));
+    const instruction: OpCode = @fromBackingInt(chunk.instructionAt(offset));
 
     return switch (instruction) {
         // Constant ops

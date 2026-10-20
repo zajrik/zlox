@@ -19,11 +19,11 @@ pub const Precedence = enum(u8) {
 
     /// Returns whether `other` is less than or equal to this precedence level.
     pub fn lte(self: Precedence, other: Precedence) bool {
-        return @intFromEnum(self) <= @intFromEnum(other);
+        return @backingInt(self) <= @backingInt(other);
     }
 
     /// Returns the next precedence level above this.
     pub fn next(self: Precedence) Precedence {
-        return @enumFromInt(@intFromEnum(self) + 1);
+        return @fromBackingInt(@backingInt(self) + 1);
     }
 };
