@@ -198,44 +198,46 @@ fn checkPartial(
 fn identifierType(self: *Tokenizer) TokenType {
     const token_len: usize = self.current - self.start;
 
+    if (token_len == 1) return .identifier;
+
     return switch (self.start[0]) {
         'a' => self.checkPartial("a", "nd", .keyword_and),
         'b' => self.checkPartial("b", "reak", .keyword_break),
 
-        'c' => if (token_len > 1) switch (self.start[1]) {
+        'c' => switch (self.start[1]) {
             'a' => self.checkPartial("ca", "se", .keyword_case),
             'l' => self.checkPartial("cl", "ass", .keyword_class),
             'o' => self.checkPartial("co", "ntinue", .keyword_continue),
             else => .identifier,
-        } else .identifier,
+        },
 
         'd' => self.checkPartial("d", "efault", .keyword_default),
         'e' => self.checkPartial("e", "lse", .keyword_else),
         'i' => self.checkPartial("i", "f", .keyword_if),
 
-        'f' => if (token_len > 1) switch (self.start[1]) {
+        'f' => switch (self.start[1]) {
             'a' => self.checkPartial("fa", "lse", .keyword_false),
             'o' => self.checkPartial("fo", "r", .keyword_for),
             'u' => self.checkPartial("fu", "n", .keyword_fun),
             else => .identifier,
-        } else .identifier,
+        },
 
         'n' => self.checkPartial("n", "il", .keyword_nil),
         'o' => self.checkPartial("o", "r", .keyword_or),
         'p' => self.checkPartial("p", "rint", .keyword_print),
         'r' => self.checkPartial("r", "eturn", .keyword_return),
 
-        's' => if (token_len > 1) switch (self.start[1]) {
+        's' => switch (self.start[1]) {
             'u' => self.checkPartial("su", "per", .keyword_super),
             'w' => self.checkPartial("sw", "itch", .keyword_switch),
             else => .identifier,
-        } else .identifier,
+        },
 
-        't' => if (token_len > 1) switch (self.start[1]) {
+        't' => switch (self.start[1]) {
             'h' => self.checkPartial("th", "is", .keyword_this),
             'r' => self.checkPartial("tr", "ue", .keyword_true),
             else => .identifier,
-        } else .identifier,
+        },
 
         'v' => self.checkPartial("v", "ar", .keyword_var),
         'w' => self.checkPartial("w", "hile", .keyword_while),
