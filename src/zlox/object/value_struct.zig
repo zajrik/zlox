@@ -51,17 +51,17 @@ pub const Value: type = union(Value.Type) {
 
     /// Creates a bool `Value` from the given `boolean`.
     pub fn Bool(boolean: Value.Variant(.bool)) Value {
-        return Value{ .bool = boolean };
+        return .{ .bool = boolean };
     }
 
     /// Creates a number `Value` from the given `number`.
     pub fn Number(number: Value.Variant(.number)) Value {
-        return Value{ .number = number };
+        return .{ .number = number };
     }
 
     /// Creates an object `Value` from the given `obj`.
     pub fn Object(obj: Value.Variant(.obj)) Value {
-        return Value{ .obj = obj };
+        return .{ .obj = obj };
     }
 
     /// Returns whether this value is of type `T`.
@@ -110,12 +110,7 @@ pub const Value: type = union(Value.Type) {
     /// with any non-number value.
     pub fn divideBy(self: Value, other: Value) !Value {
         // Runtime error on divide by 0
-        // if (self.number == 0 or other.number == 0) return error.DivideByZero;
-
-        // Runtime error on divide by 0, SIMD for funsies 🤡
-        const v_1: @Vector(2, u64) = .{ self.val, other.val };
-        const v_2: @Vector(2, u64) = .{ 0, 0 };
-        if (@reduce(.Or, v_1 == v_2)) return error.DivideByZero;
+        if (other.number == 0) return error.DivideByZero;
 
         return .Number(self.number / other.number);
     }

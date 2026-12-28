@@ -33,7 +33,7 @@ const Precedence = zlox.parser.Precedence;
 
 // =================================================================================================
 
-const Self: type = @This();
+const ParseStrategy: type = @This();
 
 token: TokenType,
 prefix: ?ExprFn,
@@ -46,7 +46,7 @@ fn strat(
     comptime prefix: ?ExprFn,
     comptime infix: ?ExprFn,
     comptime precedence: Precedence,
-) Self {
+) ParseStrategy {
     return .{
         .token = token,
         .prefix = prefix,
@@ -56,13 +56,13 @@ fn strat(
 }
 
 /// Returns the `ParseStrategy` for the given `token`.
-pub fn forToken(token: Token) Self {
+pub fn forToken(token: Token) ParseStrategy {
     return strategies[@backingInt(token.type)];
 }
 
 // zig fmt: off
 const token_count: u8 = std.enums.values(TokenType).len;
-const strategies: [token_count]Self = .{
+const strategies: [token_count]ParseStrategy = .{
     strat(.paren_left,       grouping,   call,     .call      ),
     strat(.paren_right,      null,       null,     .none      ),
     strat(.brace_left,       null,       null,     .none      ),

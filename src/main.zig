@@ -30,13 +30,7 @@ pub fn main(init: std.process.Init) !void {
 /// Returns a slice containing the characters in the file. The caller owns this
 /// slice and is responsible for freeing it.
 pub fn readFile(io: Io, path: []const u8) ![]u8 {
-    return try Dir.readFileAlloc(
-        Dir.cwd(),
-        io,
-        path,
-        mem.allocator(),
-        .unlimited,
-    );
+    return try Dir.cwd().readFileAlloc(io, path, mem.allocator(), .unlimited);
 }
 
 test "main" {

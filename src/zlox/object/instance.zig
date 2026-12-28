@@ -13,7 +13,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const Self: type = @This();
+const Instance: type = @This();
 
 /// The base lox object header.
 obj: Obj = undefined,
@@ -27,22 +27,22 @@ class: *Obj.Class,
 fields: Table = .empty,
 
 /// Free allocated memory owned by this obj.
-pub fn destroy(self: *Self) void {
+pub fn destroy(self: *Instance) void {
     defer mem.destroy(self);
     self.fields.deinit();
 }
 
 /// Cast this `Obj.Variant` pointer to a raw `Obj` pointer.
-pub fn toObj(self: *Self) *Obj {
+pub fn toObj(self: *Instance) *Obj {
     return &self.obj;
 }
 
 /// Cast this `Obj.Variant` to an object `Value`.
-pub fn toValue(self: *Self) Value {
+pub fn toValue(self: *Instance) Value {
     return .Object(self.toObj());
 }
 
 /// Custom formatter for `Obj` values of this variant.
-pub fn format(self: *const Self, writer: *Writer) !void {
+pub fn format(self: *const Instance, writer: *Writer) !void {
     try writer.print("<Instance of {f}>", .{self.class.identifier});
 }

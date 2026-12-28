@@ -2,7 +2,7 @@
 
 pub const native = @import("native.zig");
 
-pub const CallFrame = @import("call_frame.zig");
+pub const CallFrame = @import("CallFrame.zig");
 pub const ExecutionResult = @import("execution_result.zig").ExecutionResult;
-pub const Gc = @import("gc.zig");
-pub const Vm = @import("vm.zig");
+pub const Gc = @import("Gc.zig");
+pub const Vm = @import("Vm.zig");
