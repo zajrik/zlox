@@ -13,28 +13,28 @@ const printf = std.debug.print;
 // =================================================================================================
 
 /// Whether we've compiled in debug mode.
-pub const is_debug_mode: bool = builtin.mode == .debug;
+pub const is_debug_mode = builtin.mode == .debug;
 
 /// Whether the vm should print instruction traces during execution.
-pub const trace_execution: bool = is_debug_mode and true;
+pub const trace_execution = is_debug_mode and true;
 
 /// Whether the vm should print the stack in between instruction traces.
-pub const print_stack: bool = is_debug_mode and true;
+pub const print_stack = is_debug_mode and true;
 
 /// Whether the vm should dump the compiled chunk when there were errors.
-pub const dump_chunk: bool = is_debug_mode and true;
+pub const dump_chunk = is_debug_mode and true;
 
 /// Whether the vm should dump raw chunk bytes before dumping the chunk contents./
-pub const dump_raw: bool = is_debug_mode and true;
+pub const dump_raw = is_debug_mode and true;
 
 /// Whether Obj memory being released should be logged.
-pub const obj_free: bool = is_debug_mode and false;
+pub const obj_free = is_debug_mode and false;
 
 /// Whether GC cycles should be logged.
-pub const print_gc: bool = is_debug_mode and true;
+pub const print_gc = is_debug_mode and true;
 
 /// Whether GC cycles should be forced at relevant points.
-pub const stress_gc: bool = is_debug_mode and false;
+pub const stress_gc = is_debug_mode and false;
 
 /// Print the contents (instructions, values, etc.) of the chunk at address `chunk`.
 pub fn disassembleChunk(chunk: *Chunk, name: []const u8) void {
@@ -132,10 +132,10 @@ pub fn disassembleInstruction(chunk: *Chunk, offset: usize) usize {
         .super_invoke => |T| invokeInstruction(T, chunk, offset),
 
         .closure => |T| {
-            var new_offset: usize = offset + 1;
-            const constant: u8 = chunk.instructionAt(new_offset);
-            const function: Value = chunk.constantAt(constant);
-            const fun_obj: *Obj.Function = function.objCast(.function);
+            var new_offset = offset + 1;
+            const constant = chunk.instructionAt(new_offset);
+            const function = chunk.constantAt(constant);
+            const fun_obj = function.objCast(.function);
 
             printf("{s:<16} {d:4} {f}\n", .{ T.toString(), constant, function });
 
@@ -143,15 +143,16 @@ pub fn disassembleInstruction(chunk: *Chunk, offset: usize) usize {
 
             var i: u8 = 0;
             while (i < fun_obj.upvalue_count) : (i += 1) {
-                const is_local: u8 = chunk.instructionAt(new_offset);
-                const upvalue_offset: u8 = chunk.instructionAt(new_offset + 1);
                 defer new_offset += 2;
 
-                printf("{d:04}    |                       {s} {d}\n", .{
-                    new_offset,
-                    if (is_local == 1) "local" else "upvalue",
-                    upvalue_offset,
-                });
+                const is_local = chunk.instructionAt(new_offset) == 1;
+                const upvalue_offset = chunk.instructionAt(new_offset + 1);
+                const upvalue_label = if (is_local) "local" else "upvalue";
+
+                printf(
+                    "{d:04}    |                       {s} {d}\n",
+                    .{ new_offset, upvalue_label, upvalue_offset },
+                );
             }
 
             return new_offset;
@@ -183,15 +184,21 @@ fn simpleInstruction(comptime op: OpCode, offset: usize) usize {
 ///
 /// Returns the offset of the next instruction (skipping over the constant operand).
 fn constantInstruction(comptime op: OpCode, chunk: *Chunk, offset: usize) usize {
-    const constant: u8 = chunk.instructionAt(offset + 1);
-    printf("{s:<16} {d:4} '{f}'\n", .{ op.toString(), constant, chunk.constantAt(constant) });
+    const constant_offset = chunk.instructionAt(offset + 1);
+    const constant_value = chunk.constantAt(constant_offset);
+
+    printf(
+        "{s:<16} {d:4} '{f}'\n",
+        .{ op.toString(), constant_offset, constant_value },
+    );
+
     return offset + 2;
 }
 
 /// Print the given `OpCode`, followed by the raw byte operand following it in the
 /// compiled instructions of the given `chunk`.
 fn byteInstruction(comptime op: OpCode, chunk: *Chunk, offset: usize) usize {
-    const byte: u8 = chunk.instructionAt(offset + 1);
+    const byte = chunk.instructionAt(offset + 1);
     printf("{s:<16} {d:4}\n", .{ op.toString(), byte });
     return offset + 2;
 }
@@ -199,14 +206,14 @@ fn byteInstruction(comptime op: OpCode, chunk: *Chunk, offset: usize) usize {
 /// Print the given `OpCode`, followed by the jump offset operand following it in
 /// the compiled instructions of the given `chunk`.
 fn jumpInstruction(comptime op: OpCode, sign: i2, chunk: *const Chunk, offset: usize) usize {
-    var jump: i32 = @as(u16, chunk.instructionAt(offset + 1)) << 8;
+    var jump: i32 = chunk.instructionAt(offset + 1);
+    jump <<= 8;
     jump |= chunk.instructionAt(offset + 2);
     jump *= sign;
 
-    printf(
-        "{s:<16} {d:4} -> {d}\n",
-        .{ op.toString(), offset, @as(i32, @intCast(offset)) + 3 + jump },
-    );
+    const dest = @as(i32, @intCast(offset + 3)) + jump;
+
+    printf("{s:<16} {d:4} -> {d}\n", .{ op.toString(), offset, dest });
 
     return offset + 3;
 }
@@ -214,9 +221,9 @@ fn jumpInstruction(comptime op: OpCode, sign: i2, chunk: *const Chunk, offset: u
 /// Print the given `OpCode`, followed by the identifier offset operand and the arg
 /// count operand following it in the given `chunk`.
 fn invokeInstruction(comptime op: OpCode, chunk: *const Chunk, offset: usize) usize {
-    const ident_offset: u8 = chunk.instructionAt(offset + 1);
-    const arg_count: u8 = chunk.instructionAt(offset + 2);
-    const ident: Value = chunk.constantAt(ident_offset);
+    const ident_offset = chunk.instructionAt(offset + 1);
+    const arg_count = chunk.instructionAt(offset + 2);
+    const ident = chunk.constantAt(ident_offset);
 
     printf(
         "{s:<16} ({d} args) {d:4} '{f}'\n",
