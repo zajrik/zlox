@@ -13,7 +13,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const Function: type = @This();
+const Function = @This();
 
 /// Enum representing the distinction between different functions declarations.
 pub const Type = enum(u2) { script, function, initializer, method };
@@ -61,7 +61,7 @@ pub fn toValue(self: *Function) Value {
 
 /// Custom formatter for `Obj` values of this variant.
 pub fn format(self: *const Function, writer: *Writer) !void {
-    if (self.type == .script) return try writer.writeAll("<script>");
-    if (self.identifier) |it| return try writer.print("<fn {f}()>", .{it});
-    return try writer.writeAll("<anon fn()>");
+    if (self.type == .script) return writer.writeAll("<script>");
+    if (self.identifier) |it| return writer.print("<fn {f}()>", .{it});
+    return writer.writeAll("<anon fn()>");
 }

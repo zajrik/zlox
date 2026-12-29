@@ -16,7 +16,7 @@ const panic = std.debug.panic;
 /// Initialize a new Stack instance with `Stack.empty`.
 pub fn Stack(comptime T: type, comptime capacity: usize) type {
     return struct {
-        const Self: type = @This();
+        const Self = @This();
 
         /// Array holding the values on this stack.
         values: [capacity]T = undefined,
@@ -122,7 +122,7 @@ pub fn Stack(comptime T: type, comptime capacity: usize) type {
         /// Returns the original, replaced value.
         pub fn replace(self: *Self, offset: usize, value: T) T {
             assert(self.isNotEmpty());
-            const old_val: T = self.slot(offset).*;
+            const old_val = self.slot(offset).*;
             self.slot(offset).* = value;
             return old_val;
         }
@@ -135,7 +135,7 @@ pub fn Stack(comptime T: type, comptime capacity: usize) type {
 
         /// Returns an iterator over the values of this stack.
         pub fn iter(self: *Self) StackIterator(T) {
-            return .{ .count = self.size(), .values = &self.values };
+            return .{ .count = self.size(), .ptr = &self.values };
         }
 
         /// Custom formatter for `Stack` values.
@@ -148,7 +148,7 @@ pub fn Stack(comptime T: type, comptime capacity: usize) type {
             try writer.writeAll("        |  ");
             defer writer.writeAll("\n") catch {};
 
-            var values: StackIterator(T) = self.iter();
+            var values = self.iter();
             while (values.next()) |it| try writer.print("[ {f} ]", .{it});
         }
     };
@@ -168,21 +168,21 @@ pub fn Stack(comptime T: type, comptime capacity: usize) type {
 /// iterator is initialized.
 pub fn StackIterator(comptime T: type) type {
     return struct {
-        const Self: type = @This();
+        const Self = @This();
 
         /// The number of remaining values in this iterator.
         count: usize,
 
-        /// Pointer to the backing array from which this iterator yields values.
-        values: [*]T,
+        /// Pointer into the backing array from which this iterator yields values.
+        ptr: [*]T,
 
         /// Returns the next value from this iterator.
         pub fn next(self: *Self) ?*T {
             return while (self.count > 0) {
-                const value: *T = &self.values[0];
-                self.count -= 1;
-                self.values += 1;
-                break value;
+                defer self.count -= 1;
+                defer self.ptr += 1;
+
+                break &self.ptr[0];
             } else null;
         }
     };

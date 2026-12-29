@@ -16,8 +16,6 @@ const debug = zlox.debug;
 
 const Chunk = zlox.compiler.Chunk;
 const ClassContext = zlox.compiler.ClassContext;
-const ExprFn = zlox.compiler.ExprFn;
-const Jump = zlox.compiler.Jump;
 const JumpList = zlox.compiler.JumpList;
 const Local = zlox.compiler.Local;
 const LoopScope = zlox.compiler.LoopScope;
@@ -25,18 +23,14 @@ const OpCode = zlox.compiler.OpCode;
 const Upvalue = zlox.compiler.Upvalue;
 
 const Parser = zlox.parser.Parser;
-const ParseStrategy = zlox.parser.ParseStrategy;
 const Precedence = zlox.parser.Precedence;
 
 const Token = zlox.tokenizer.Token;
-const Tokenizer = zlox.tokenizer.Tokenizer;
-const TokenType = zlox.tokenizer.TokenType;
 
 const Table = zlox.object.storage.Table;
 const Obj = zlox.object.Obj;
 const Value = zlox.object.Value;
 
-const exit = std.process.exit;
 const parseFloat = std.fmt.parseFloat;
 
 const do = zlox.common.do;
@@ -44,7 +38,7 @@ const splitBytes = zlox.common.splitBytes;
 
 // =================================================================================================
 
-const Compiler: type = @This();
+const Compiler = @This();
 
 /// Parser instance primed with the source we're compiling.
 ///
@@ -109,7 +103,7 @@ pub fn create(
     /// Table for interning strings at compile time.
     interned_strings: *Table,
 ) !*Compiler {
-    const compiler: *Compiler = try mem.createStruct(Compiler, .{
+    const compiler = try mem.createStruct(Compiler, .{
         .parser = parser,
         .enclosing = enclosing,
         .context = context,
@@ -135,7 +129,7 @@ pub fn create(
     // compiled function itself or the bound `this` receiver in class instance methods
     compiler.local_count += 1;
     compiler.locals[0] = .{
-        .identifier = Token.identifier(switch (T) {
+        .identifier = .identifier(switch (T) {
             .method, .initializer => "this",
             else => "",
         }),
@@ -149,7 +143,7 @@ pub fn create(
 /// Returns a pointer to the created compiler. The caller owns this pointer and is
 /// responsible for freeing it.
 fn createNestedCompiler(self: *Compiler, T: Obj.Function.Type) !*Compiler {
-    return try .create(T, self.parser, self, self.context, self.strings);
+    return try create(T, self.parser, self, self.context, self.strings);
 }
 
 /// Destroy this `Compiler`, freeing its owned resources.
@@ -168,7 +162,7 @@ fn chunk(self: *const Compiler) *Chunk {
 
 /// Returns the offset at which the next instruction will be inserted.
 ///
-/// Autocomplete-able shortcut for `self.function.?chunk.len()`.
+/// Autocomplete-able shortcut for `self.function.?.chunk.len()`.
 fn instructionOffset(self: *const Compiler) usize {
     return self.chunk().len();
 }
@@ -208,7 +202,7 @@ fn endCompilation(self: *const Compiler) ?*Obj.Function {
         if (!fun.chunk.hasReturn()) self.emitDefaultReturn();
 
         if ((comptime debug.dump_chunk) and !self.parser.had_error) {
-            const chunk_name: []const u8 = it: {
+            const chunk_name = it: {
                 if (fun.identifier) |ident| break :it ident.chars;
                 if (fun.type == .script) break :it "script";
                 break :it "anon fun";
@@ -280,8 +274,8 @@ fn classDeclaration(self: *Compiler) void {
     self.parser.expect(.identifier, "class name");
 
     // Declare variable for the parsed class name
-    const ident: Token = self.parser.current;
-    const constant: u8 = self.makeIdentConstant(ident);
+    const ident = self.parser.current;
+    const constant = self.makeIdentConstant(ident);
     self.declare();
 
     // Mark declared class name as defined
@@ -289,7 +283,7 @@ fn classDeclaration(self: *Compiler) void {
     self.define(constant);
 
     // Initialize a new class context for this class
-    var context: ClassContext = .{ .enclosing = self.context.* };
+    var context = ClassContext{ .enclosing = self.context.* };
     self.context.* = &context;
     defer self.context.* = context.enclosing;
 
@@ -343,11 +337,11 @@ fn classDeclaration(self: *Compiler) void {
 fn methodDeclaration(self: *Compiler) void {
     self.parser.expect(.identifier, "method name");
 
-    const ident: u8 = self.makeIdentConstant(self.parser.current);
-    const init: bool = std.mem.eql(u8, self.parser.current.lexeme, "init");
+    const ident_offset = self.makeIdentConstant(self.parser.current);
+    const is_init = std.mem.eql(u8, self.parser.current.lexeme, "init");
 
-    self.compileFun(if (init) .initializer else .method, false);
-    self.emitOp1(.method, ident);
+    self.compileFun(if (is_init) .initializer else .method, false);
+    self.emitOp1(.method, ident_offset);
 }
 
 /// Compile a function declaration from source tokens.
@@ -358,7 +352,7 @@ fn methodDeclaration(self: *Compiler) void {
 /// The closure will remain on the stack for local functions, or popped when
 /// .global_define is executed for global functions
 fn funDeclaration(self: *Compiler) void {
-    const ident_offset: u8 = self.variableIdentifier("function name");
+    const ident_offset = self.variableIdentifier("function name");
 
     // Mark function identifier as defined so it can refer to itself
     self.markDefined();
@@ -369,7 +363,7 @@ fn funDeclaration(self: *Compiler) void {
 
 /// Compile a variable declaration statement from source tokens.
 fn varDeclaration(self: *Compiler) void {
-    const ident_offset: u8 = self.variableIdentifier("variable name");
+    const ident_offset = self.variableIdentifier("variable name");
 
     if (self.parser.match(.equal)) self.expression() else self.emitOp(.nil);
     self.parser.expect(.semicolon, "';' after variable declaration");
@@ -414,7 +408,7 @@ fn ifStmt(self: *Compiler) void {
     // a .pop to pop the value left on the stack by the condition expression and
     // then compile the then-branch statement. These will be executed if the condition
     // is not false
-    const then_jump: usize = self.emitJump(.jump_if_false);
+    const then_jump = self.emitJump(.jump_if_false);
     self.emitOp(.pop);
     self.statement();
 
@@ -422,7 +416,7 @@ fn ifStmt(self: *Compiler) void {
     // the then-branch from falling through to the else-branch. We then patch then_jump
     // to jump over else_jump, followed by a .pop for the else-branch to pop the value
     // left on the stack by the condition expression if the then-branch was jumped over
-    const else_jump: usize = self.emitJump(.jump);
+    const else_jump = self.emitJump(.jump);
     self.patchJump(then_jump);
     self.emitOp(.pop);
 
@@ -443,9 +437,9 @@ fn switchStmt(self: *Compiler) void {
     self.parser.expect(.paren_right, "')' after expression");
     self.parser.expect(.brace_left, "'{' after switch value");
 
-    var default_found: bool = false;
+    var default_found = false;
 
-    var exit_jumps: JumpList = .empty;
+    var exit_jumps = JumpList.empty;
     defer exit_jumps.deinit();
 
     while (!self.parser.blockEnd(.brace_right)) {
@@ -473,7 +467,7 @@ fn switchStmt(self: *Compiler) void {
 
         self.parser.expect(.colon, "':'");
 
-        const case_jump: usize = self.emitJump(.jump_if_false);
+        const case_jump = self.emitJump(.jump_if_false);
         self.emitOp(.pop);
         self.statement();
 
@@ -546,13 +540,13 @@ fn whileStmt(self: *Compiler) void {
     self.pushLoopScope();
     defer self.popLoopScope();
 
-    const loop_start: usize = self.instructionOffset();
+    const loop_start = self.instructionOffset();
 
     self.parser.expect(.paren_left, "'(' after 'while'");
     self.expression();
     self.parser.expect(.paren_right, "')' after expression");
 
-    const exit_jump: usize = self.emitJump(.jump_if_false);
+    const exit_jump = self.emitJump(.jump_if_false);
 
     // Pop condition expression value from stack it was truthy
     self.emitOp(.pop);
@@ -592,7 +586,7 @@ fn forStmt(self: *Compiler) void {
     // Set loop start before condition expression. If we have an increment expression,
     // this will be updated so that the final loop instruction jumps to the increment
     // expression which will then jump back here after executing
-    var loop_start: usize = self.instructionOffset();
+    var loop_start = self.instructionOffset();
 
     var exit_jump: ?usize = null;
 
@@ -659,7 +653,7 @@ fn compileFun(self: *Compiler, T: Obj.Function.Type, is_expr: bool) void {
     // Load identifier into the current token if this is a labeled function expression
     if (is_expr and self.parser.next.is(.identifier)) self.parser.advance();
 
-    const fun_compiler: *Compiler = self.createNestedCompiler(T) catch {
+    const fun_compiler = self.createNestedCompiler(T) catch {
         return self.parser.err("Error compiling function.");
     };
     defer fun_compiler.destroy();
@@ -674,7 +668,7 @@ fn compileFun(self: *Compiler, T: Obj.Function.Type, is_expr: bool) void {
     // Compile function parameters, if any
     if (self.parser.next.isNot(.paren_right)) {
         // SAFETY: function is guaranteed non-null during compilation
-        const arity: *u8 = &fun_compiler.function.?.arity;
+        const arity = &fun_compiler.function.?.arity;
 
         while (true) : (if (self.parser.listEnd(.paren_right)) break) {
             fun_compiler.define(
@@ -701,7 +695,7 @@ fn compileFun(self: *Compiler, T: Obj.Function.Type, is_expr: bool) void {
     // Otherwise emit a compilation error
     else self.parser.err("Expected '{' or '=' before function body.");
 
-    const fun_obj: *Obj.Function = fun_compiler.endCompilation() orelse {
+    const fun_obj = fun_compiler.endCompilation() orelse {
         return self.parser.err("Error compiling function.");
     };
 
@@ -709,7 +703,7 @@ fn compileFun(self: *Compiler, T: Obj.Function.Type, is_expr: bool) void {
     self.emitOp1(.closure, self.makeConstant(fun_obj.toValue()));
 
     // Emit closure upvalue bytecode
-    var i: u8 = 0;
+    var i: usize = 0;
     while (i < fun_obj.upvalue_count) : (i += 1) {
         self.emitByte(@intFromBool(fun_compiler.upvalues[i].is_local));
         self.emitByte(fun_compiler.upvalues[i].offset);
@@ -730,7 +724,7 @@ fn expr(self: *Compiler, precedence: Precedence) void {
     self.parser.advance();
 
     // Check if this expression is allowed to be treated as an assignment expression
-    const can_assign: bool = precedence.lte(.assignment);
+    const can_assign = precedence.lte(.assignment);
 
     // Start with a prefix rule to parse/compile the first expression. The first token
     // will always start a prefix expression. It may end up nested as an operand inside
@@ -741,7 +735,7 @@ fn expr(self: *Compiler, precedence: Precedence) void {
     // (1 + 1); // grouping is a prefix rule
     // -1 + 1); // unary minus is a prefix rule
 
-    const prefix_rule: ExprFn = self.parser.currentStrategy().prefix orelse {
+    const prefix_rule = self.parser.currentStrategy().prefix orelse {
         return self.parser.err("Expected expression.");
     };
     prefix_rule(self, can_assign);
@@ -756,7 +750,7 @@ fn expr(self: *Compiler, precedence: Precedence) void {
 
     while (precedence.lte(self.parser.nextStrategy().precedence)) {
         self.parser.advance();
-        const infix_rule: ExprFn = self.parser.currentStrategy().infix orelse {
+        const infix_rule = self.parser.currentStrategy().infix orelse {
             return self.parser.err("Expected expression.");
         };
         infix_rule(self, can_assign);
@@ -781,9 +775,9 @@ pub fn grouping(self: *Compiler, _: bool) void {
 ///
 /// This expression will load the value of the parsed string onto the stack.
 pub fn string(self: *const Compiler, _: bool) void {
-    const token: Token = self.parser.current;
-    const chars: []const u8 = token.lexeme[1..(token.lexeme.len - 1)];
-    const str: *Obj.String = self.wrapString(chars) catch return self.allocErr();
+    const token = self.parser.current;
+    const chars = token.lexeme[1..(token.lexeme.len - 1)];
+    const str = self.wrapString(chars) catch return self.allocErr();
 
     self.emitConstant(str.toValue());
 }
@@ -792,7 +786,7 @@ pub fn string(self: *const Compiler, _: bool) void {
 ///
 /// This expression will load the value of the parsed number onto the stack.
 pub fn number(self: *const Compiler, _: bool) void {
-    const value: f64 = parseFloat(f64, self.parser.current.lexeme) catch {
+    const value = parseFloat(f64, self.parser.current.lexeme) catch {
         return self.err("Invalid number literal.");
     };
 
@@ -816,7 +810,7 @@ pub fn super(self: *Compiler, _: bool) void {
     self.parser.expect(.dot, "'.' after 'super'");
     self.parser.expect(.identifier, "superclass method name");
 
-    const context: *ClassContext = self.context.* orelse return self.err(
+    const context = self.context.* orelse return self.err(
         "Can't use `super` outside of a class body",
     );
 
@@ -825,7 +819,7 @@ pub fn super(self: *Compiler, _: bool) void {
     );
 
     // Capture super method identifier
-    const ident: u8 = self.makeIdentConstant(self.parser.current);
+    const ident_offset = self.makeIdentConstant(self.parser.current);
 
     // Load `this` onto the stack for the following op
     self.variableExprFor(.identifier("this"), false);
@@ -834,13 +828,13 @@ pub fn super(self: *Compiler, _: bool) void {
     if (self.parser.match(.paren_left)) {
         const arg_count: u8 = self.argumentList();
         self.variableExprFor(.identifier("super"), false);
-        self.emitOp2(.super_invoke, ident, arg_count);
+        self.emitOp2(.super_invoke, ident_offset, arg_count);
     }
 
     // Otherwise emit .super_get
     else {
         self.variableExprFor(.identifier("super"), false);
-        self.emitOp1(.super_get, ident);
+        self.emitOp1(.super_get, ident_offset);
     }
 }
 
@@ -953,7 +947,7 @@ pub fn variableExpr(self: *Compiler, can_assign: bool) void {
 
 /// Compile a unary expression from source tokens.
 pub fn unary(self: *Compiler, _: bool) void {
-    const operator_type: TokenType = self.parser.current.type;
+    const operator_type = self.parser.current.type;
 
     self.expr(.unary);
 
@@ -966,8 +960,8 @@ pub fn unary(self: *Compiler, _: bool) void {
 
 /// Compile a binary expression from source tokens.
 pub fn binary(self: *Compiler, _: bool) void {
-    const operator: Token = self.parser.current;
-    const strategy: ParseStrategy = self.parser.strategy(operator);
+    const operator = self.parser.current;
+    const strategy = self.parser.strategy(operator);
 
     // Compile expression right-hand side with precedence + 1
     self.expr(strategy.precedence.next());
@@ -995,7 +989,7 @@ pub fn binary(self: *Compiler, _: bool) void {
 /// the chunk at the point this will be executed.
 pub fn andExpr(self: *Compiler, _: bool) void {
     // The left-hand operand will be on the stack for this jump
-    const end: usize = self.emitJump(.jump_if_false);
+    const end = self.emitJump(.jump_if_false);
 
     self.emitOp(.pop);
     self.expr(.@"and");
@@ -1009,7 +1003,7 @@ pub fn andExpr(self: *Compiler, _: bool) void {
 /// the chunk at the point this will be executed.
 pub fn orExpr(self: *Compiler, _: bool) void {
     // The left-hand operand will be on the stack for this jump
-    const end: usize = self.emitJump(.jump_if_true);
+    const end = self.emitJump(.jump_if_true);
 
     self.emitOp(.pop);
     self.expr(.@"or");
@@ -1022,7 +1016,7 @@ pub fn orExpr(self: *Compiler, _: bool) void {
 /// The left-hand operand of `??` expression has already been compiled to the
 /// chunk at the point this will be executed.
 pub fn nilish(self: *Compiler, _: bool) void {
-    const end: usize = self.emitJump(.jump_if_not_nil);
+    const end = self.emitJump(.jump_if_not_nil);
     self.emitOp(.pop);
     self.expr(.@"or");
     self.patchJump(end);
@@ -1038,9 +1032,9 @@ pub fn switchExpr(self: *Compiler, _: bool) void {
     self.parser.expect(.paren_right, "')' after expression");
     self.parser.expect(.brace_left, "'{' after switch value");
 
-    var wildcard_found: bool = false;
+    var wildcard_found = false;
 
-    var exit_jumps: JumpList = .empty;
+    var exit_jumps = JumpList.empty;
     defer exit_jumps.deinit();
 
     while (!self.parser.blockEnd(.brace_right)) {
@@ -1062,7 +1056,7 @@ pub fn switchExpr(self: *Compiler, _: bool) void {
 
         self.parser.expect(.arrow, "'=>'");
 
-        const case_jump: usize = self.emitJump(.jump_if_false);
+        const case_jump = self.emitJump(.jump_if_false);
 
         // Pop case expression and switch input expression from stack
         self.emitOp1(.pop_n, 2);
@@ -1089,7 +1083,7 @@ pub fn funExpr(self: *Compiler, _: bool) void {
 
 /// Compile a function call expression from source tokens.
 pub fn call(self: *Compiler, _: bool) void {
-    const arg_count: u8 = self.argumentList();
+    const arg_count = self.argumentList();
     self.emitOp1(.call, arg_count);
 }
 
@@ -1097,22 +1091,22 @@ pub fn call(self: *Compiler, _: bool) void {
 pub fn dot(self: *Compiler, can_assign: bool) void {
     self.parser.expect(.identifier, "property name after '.'");
 
-    const ident: u8 = self.makeIdentConstant(self.parser.current);
+    const ident_offset = self.makeIdentConstant(self.parser.current);
 
     // If we can assign and see equal, set property
     if (can_assign and self.parser.match(.equal)) {
         self.expression();
-        self.emitOp1(.property_set, ident);
+        self.emitOp1(.property_set, ident_offset);
     }
 
     // If we see an open paren, compile method invocation
     else if (self.parser.match(.paren_left)) {
-        const arg_count: u8 = self.argumentList();
-        self.emitOp2(.invoke, ident, arg_count);
+        const arg_count = self.argumentList();
+        self.emitOp2(.invoke, ident_offset, arg_count);
     }
 
     // Otherwise get property
-    else self.emitOp1(.property_get, ident);
+    else self.emitOp1(.property_get, ident_offset);
 }
 
 /// Compile a series of argument expressions for a function call, returning the
@@ -1121,18 +1115,18 @@ pub fn dot(self: *Compiler, can_assign: bool) void {
 /// The result of these expressions will be on the stack at runtime and captured
 /// in the called function's callframe stack window.
 fn argumentList(self: *Compiler) u8 {
-    var count: u8 = 0;
+    var count: usize = 0;
 
     defer self.parser.expect(.paren_right, "')' after arguments");
     if (self.parser.next.isNot(.paren_right)) {
         while (true) : (if (self.parser.listEnd(.paren_right)) break) {
-            if (count == 255) self.parser.err("Too many arguments (255 max).");
+            if (count == cmn.U8_SIZE) self.parser.err("Too many arguments (255 max).");
             self.expression();
             count += 1;
         }
     }
 
-    return count;
+    return @truncate(count);
 }
 
 // Variable compilation/management functions ==================================
@@ -1165,12 +1159,12 @@ fn variableIdentifier(self: *Compiler, comptime expect: []const u8) u8 {
 fn declare(self: *Compiler) void {
     if (self.scope_depth == 0) return;
 
-    const identifier: Token = self.parser.current;
+    const identifier = self.parser.current;
 
     // Check for existing variable with this identifier in this scope
-    var i: u8 = self.local_count;
+    var i: usize = self.local_count;
     while (i > 0) : (i -= 1) {
-        const local: Local = self.locals[i - 1];
+        const local = self.locals[i - 1];
 
         if (local.depth != -1 and local.depth < self.scope_depth) break;
         if (identifier.equals(local.identifier)) self.err(
@@ -1224,8 +1218,8 @@ fn markDefined(self: *Compiler) void {
 fn resolveLocal(self: *const Compiler, identifier: Token) ?u8 {
     var i: u8 = self.local_count;
     while (i > 0) : (i -= 1) {
-        const local_index: u8 = i - 1;
-        const local: Local = self.locals[local_index];
+        const local_index = i - 1;
+        const local = self.locals[local_index];
 
         if (identifier.equals(local.identifier)) {
             if (local.depth == -1) self.err(
@@ -1282,12 +1276,12 @@ fn resolveUpvalue(self: *Compiler, identifier: Token) ?u8 {
 /// be returned.
 fn addUpvalue(self: *Compiler, offset: u8, is_local: bool) u8 {
     // SAFETY: function is guaranteed non-null during compilation
-    const upvalue_count: u8 = self.function.?.upvalue_count;
+    const upvalue_count = self.function.?.upvalue_count;
 
     // Check for existing compiled upvalue matching the given offset/locality
     var i: u8 = 0;
     while (i < upvalue_count) : (i += 1) {
-        const upvalue: Upvalue = self.upvalues[i];
+        const upvalue = self.upvalues[i];
         if (upvalue.offset == offset and upvalue.is_local == is_local) {
             return i;
         }
@@ -1319,7 +1313,7 @@ fn makeConstant(self: *const Compiler, value: Value) u8 {
     // it already exists.
     if (self.chunk().findConstant(value)) |it| return it;
 
-    const offset: usize = self.chunk().addConstant(value) catch {
+    const offset = self.chunk().addConstant(value) catch {
         self.allocErr();
         return 0;
     };
@@ -1409,8 +1403,8 @@ fn addJump(self: *const Compiler, jump_list: *JumpList) void {
 /// Write `OpCode.loop` to the chunk currently being compiled, followed by loop
 /// offset operands to loop back to the given instruction `offset`.
 fn emitLoop(self: *const Compiler, offset: usize) void {
-    const loop_offset: usize = self.instructionOffset() - offset + 3;
-    const byte_1: u8, const byte_2: u8 = splitBytes(loop_offset);
+    const loop_offset = self.instructionOffset() - offset + 3;
+    const byte_1, const byte_2 = splitBytes(loop_offset);
     self.emitOp2(.loop, byte_1, byte_2);
 
     if (loop_offset > cmn.U16_MAX) self.err("Loop body is too large.");
@@ -1425,7 +1419,7 @@ fn emitLoop(self: *const Compiler, offset: usize) void {
 fn patchBytes(self: *const Compiler, offset: usize, bytes: usize) void {
     if (bytes > cmn.U16_MAX) return self.err("Jump offset is too large.");
 
-    const byte_1: u8, const byte_2: u8 = splitBytes(bytes);
+    const byte_1, const byte_2 = splitBytes(bytes);
     self.chunk().ipAt(offset).* = byte_1;
     self.chunk().ipAt(offset + 1).* = byte_2;
 }
@@ -1438,7 +1432,7 @@ fn patchJump(self: *const Compiler, offset: usize) void {
 
 /// Patch all jumps in the given `jump_list` to the current instruction offset.
 fn patchJumpList(self: *const Compiler, jump_list: *JumpList) void {
-    var next: ?*Jump = jump_list.head;
+    var next = jump_list.head;
     while (next) |it| : (next = it.next) self.patchJump(it.offset);
 }
 
@@ -1448,7 +1442,7 @@ fn patchJumpList(self: *const Compiler, jump_list: *JumpList) void {
 /// loop scope will be patched to point to the current instruction offset.
 fn patchBreaks(self: *const Compiler) void {
     if (self.loop_scope) |loop_scope| {
-        var next: ?*Jump = loop_scope.breaks;
+        var next = loop_scope.breaks;
         while (next) |it| : (next = it.next) self.patchJump(it.offset);
     }
 }
@@ -1460,7 +1454,7 @@ fn patchBreaks(self: *const Compiler) void {
 /// offset.
 fn patchContinues(self: *const Compiler, loop_start: usize) void {
     if (self.loop_scope) |loop_scope| {
-        var next: ?*Jump = loop_scope.continues;
+        var next = loop_scope.continues;
         while (next) |it| : (next = it.next) self.patchBytes(
             it.offset,
             it.offset - loop_start + 2,
@@ -1484,7 +1478,7 @@ fn createObj(
     comptime T: Obj.Type,
     variant: Obj.Variant(T),
 ) !*Obj.Variant(T) {
-    const object: *Obj.Variant(T) = try Obj.createConstant(T, variant);
+    const object = try Obj.createConstant(T, variant);
 
     // Intern string objects
     if (T == .string) {

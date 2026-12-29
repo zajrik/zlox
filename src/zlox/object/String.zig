@@ -12,7 +12,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const String: type = @This();
+const String = @This();
 
 /// The base lox object header.
 obj: Obj = undefined,

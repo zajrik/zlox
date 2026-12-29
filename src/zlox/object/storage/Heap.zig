@@ -15,7 +15,7 @@ const Fnv1a_32 = std.hash.Fnv1a_32;
 
 // =================================================================================================
 
-const Heap: type = @This();
+const Heap = @This();
 
 /// Doubly-linked-list of objects linked to the heap.
 heap_list: DoublyLinkedList = .{},
@@ -37,10 +37,7 @@ pub const Error = error{InternFailure} || Gc.Error;
 /// The heap itself does not need any deinitialization, but don't forget to call
 /// `Heap.free()` at the end of the VM's lifetime.
 pub fn init(strings: *Table, gc: *Gc) Heap {
-    return .{
-        .strings = strings,
-        .gc = gc,
-    };
+    return .{ .strings = strings, .gc = gc };
 }
 
 /// Link the given object with the virtual heap, allowing it to be traced by the GC.
@@ -65,7 +62,7 @@ pub fn link(self: *Heap, comptime T: Obj.Type, object: *Obj.Variant(T)) Error!*O
     }
 
     // Report obj to GC and add it to the heap
-    const obj: *Obj = object.toObj();
+    const obj = object.toObj();
     self.size += try self.gc.report(obj);
     self.heap_list.append(&obj.heap_node);
 
@@ -82,7 +79,7 @@ pub fn release(self: *Heap, obj: *Obj) void {
 
 /// Free all allocated lox objects linked to the virtual heap.
 pub fn free(self: *Heap) void {
-    var heap: Iterator = self.iter();
+    var heap = self.iter();
     while (heap.next()) |obj| : (self.release(obj)) {
         // Remove interned runtime strings before releasing
         if (obj.as(.string)) |it| _ = self.strings.delete(it);

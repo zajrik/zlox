@@ -40,13 +40,10 @@ const zlox = @import("../.lib.zig");
 const mem = zlox.mem;
 const debug = zlox.debug;
 
-const StackIterator = zlox.object.storage.StackIterator;
-const Heap = zlox.object.storage.Heap;
 const Table = zlox.object.storage.Table;
 const Obj = zlox.object.Obj;
 const Value = zlox.object.Value;
 
-const CallFrame = zlox.vm.CallFrame;
 const Vm = zlox.vm.Vm;
 
 const ArrayList = std.ArrayList;
@@ -55,7 +52,7 @@ const printf = std.debug.print;
 
 // =================================================================================================
 
-const Gc: type = @This();
+const Gc = @This();
 
 /// Pointer to the VM instance for which the GC will collect garbage.
 vm: *Vm,
@@ -92,7 +89,7 @@ pub fn destroy(self: *Gc) void {
 /// Returns the size of the given object in bytes, or an error if something went
 /// wrong while running the GC sweep.
 pub fn report(self: *Gc, obj: *Obj) Error!usize {
-    const obj_size: usize = obj.size();
+    const obj_size = obj.size();
 
     // Run GC if we exceed the GC threshold. This should only fail if we're out of
     // memory when allocating memory for tracking marked objs before tracing, at
@@ -160,15 +157,15 @@ pub fn markTable(self: *Gc, table: *Table) !void {
 /// Mark all reachable objects in the VM as alive for this GC cycle.
 pub fn markRoots(self: *Gc) !void {
     // Mark stack values
-    var stack_iter: StackIterator(Value) = self.vm.stack.iter();
+    var stack_iter = self.vm.stack.iter();
     while (stack_iter.next()) |it| try self.markValue(it);
 
     // Mark callframe closures
-    var frame_iter: StackIterator(CallFrame) = self.vm.frame_stack.iter();
+    var frame_iter = self.vm.frame_stack.iter();
     while (frame_iter.next()) |it| try self.markObject(it.closure.toObj());
 
     // Mark open upvalues
-    var upvalue: ?*Obj.Upvalue = self.vm.open;
+    var upvalue = self.vm.open;
     while (upvalue) |it| : (upvalue = it.next) try self.markObject(it.toObj());
 
     // Mark globals, etc.
@@ -181,20 +178,20 @@ pub fn markRoots(self: *Gc) !void {
 pub fn visit(self: *Gc, obj: *Obj) !void {
     switch (obj.type) {
         .upvalue => |T| try self.markValue(&obj.cast(T).closed),
-        .closure => |T| for (obj.cast(T).upvalues) |upvalue| {
-            try self.markObject(upvalue.toObj());
+        .closure => |T| for (obj.cast(T).upvalues) |it| {
+            try self.markObject(it.toObj());
         },
         .class => |T| {
-            const class: *Obj.Class = obj.cast(T);
+            const class = obj.cast(T);
             try self.markTable(&class.methods);
         },
         .instance => |T| {
-            const instance: *Obj.Instance = obj.cast(T);
+            const instance = obj.cast(T);
             try self.markObject(instance.class.toObj());
             try self.markTable(&instance.fields);
         },
         .method => |T| {
-            const method: *Obj.Method = obj.cast(T);
+            const method = obj.cast(T);
             try self.markValue(&method.receiver);
             try self.markObject(method.closure.toObj());
         },
@@ -214,7 +211,7 @@ pub fn visitReferences(self: *Gc) !void {
 /// Free all objects on the virtual heap that were not marked as alive during
 /// this GC cycle.
 pub fn sweep(self: *const Gc) void {
-    var iter: Heap.Iterator = self.vm.heap.iter();
+    var iter = self.vm.heap.iter();
     while (iter.next()) |it| {
         // Unmark marked object and advance
         if (it.meta.is_constant or it.meta.gc_marked) {

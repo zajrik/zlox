@@ -25,7 +25,7 @@ const printf = std.debug.print;
 
 // =================================================================================================
 
-const Parser: type = @This();
+const Parser = @This();
 
 /// Tokenizer instance. Not owned by the parser.
 tokenizer: *Tokenizer,
@@ -50,7 +50,7 @@ panic_mode: bool = false,
 ///
 /// The caller owns the returned pointer and is responsible for freeing it.
 pub fn create(tokenizer: *Tokenizer) !*Parser {
-    const parser: *Parser = try mem.createStruct(
+    const parser = try mem.createStruct(
         Parser,
         .{ .tokenizer = tokenizer },
     );

@@ -11,7 +11,7 @@ const Jump = zlox.compiler.Jump;
 
 // =================================================================================================
 
-const LoopScope: type = @This();
+const LoopScope = @This();
 
 /// The enclosing loop scope, if any.
 enclosing: ?*LoopScope = null,

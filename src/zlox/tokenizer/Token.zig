@@ -9,7 +9,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const Token: type = @This();
+const Token = @This();
 
 /// The type of this token.
 type: TokenType,

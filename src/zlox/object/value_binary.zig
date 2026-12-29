@@ -140,7 +140,7 @@ pub const Value = packed struct(u64) {
     /// Returns an error if dividing by zero. It is illegal behavior to call this
     /// with any non-number value.
     pub fn divideBy(self: Value, other: Value) !Value {
-        const T: Type = .number;
+        const T = Type.number;
 
         // Runtime error on divide by 0
         if (other.val == 0) return error.DivideByZero;
@@ -160,12 +160,13 @@ pub const Value = packed struct(u64) {
             return error.InvalidOperand;
         }
 
-        var buffer: ArrayList(u8) = .empty;
-        const alloc: Allocator = mem.allocator();
+        var buffer = ArrayList(u8).empty;
+        const alloc = mem.allocator();
         errdefer buffer.deinit(alloc);
 
         try buffer.print(alloc, "{f}{f}", .{ self, other });
-        const chars: []u8 = try buffer.toOwnedSlice(alloc);
+
+        const chars = try buffer.toOwnedSlice(alloc);
         errdefer alloc.free(chars);
 
         return try Obj.takeString(chars);

@@ -12,7 +12,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const Closure: type = @This();
+const Closure = @This();
 
 /// The base lox object header.
 obj: Obj = undefined,

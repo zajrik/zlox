@@ -1,2 +1,1 @@
-const Lox: type = @This();
-
+const Lox = @This();

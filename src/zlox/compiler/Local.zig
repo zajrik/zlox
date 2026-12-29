@@ -7,7 +7,7 @@ const Token = zlox.tokenizer.Token;
 
 // =================================================================================================
 
-const Local: type = @This();
+const Local = @This();
 
 /// Token holding the identifier lexeme of this local.
 identifier: Token,

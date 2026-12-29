@@ -17,6 +17,6 @@ pub fn bootstrapNatives(vm: *Vm) !void {
 ///
 /// Returns the current time since epoch with millisecond precision.
 fn native_clock(_: []Value, vm: *Vm) Value {
-    const now: Io.Timestamp = Io.Clock.real.now(vm.io);
+    const now = Io.Clock.real.now(vm.io);
     return .Number(@floatFromInt(now.toMilliseconds()));
 }

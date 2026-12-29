@@ -12,11 +12,11 @@ pub const Meta = @import("meta.zig").Meta;
 
 pub const Native = @import("Native.zig");
 
+pub const String = @import("String.zig");
+
 pub const Function = @import("Function.zig");
 pub const Closure = @import("Closure.zig");
 pub const Upvalue = @import("Upvalue.zig");
-
-pub const String = @import("String.zig");
 
 pub const Class = @import("Class.zig");
 pub const Instance = @import("Instance.zig");
@@ -28,7 +28,7 @@ const Node = std.DoublyLinkedList.Node;
 
 // =================================================================================================
 
-const Obj: type = @This();
+const Obj = @This();
 
 /// The type tag of this lox object.
 type: Type,
@@ -51,8 +51,7 @@ heap_node: Node = .{},
 /// See also:
 /// - `Heap.link`
 pub fn create(comptime T: Type, variant: Variant(T)) !*Variant(T) {
-    const object: *Variant(T) = try mem.create(Variant(T));
-    object.* = variant;
+    const object = try mem.createStruct(Variant(T), variant);
     object.obj = .{ .type = T };
     if (T == .string) object.hash = Fnv1a_32.hash(object.chars);
     return object;
@@ -66,7 +65,7 @@ pub fn create(comptime T: Type, variant: Variant(T)) !*Variant(T) {
 /// This should only be called at compile time and any created constant objects
 /// should be owned and cleaned up by the chunk they're compiled to.
 pub fn createConstant(comptime T: Type, variant: Variant(T)) !*Variant(T) {
-    const object: *Variant(T) = try create(T, variant);
+    const object = try create(T, variant);
     object.obj.meta.is_constant = true;
     return object;
 }

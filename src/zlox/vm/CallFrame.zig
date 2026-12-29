@@ -15,7 +15,7 @@ const Enum = zlox.common.Enum;
 
 // =================================================================================================
 
-const CallFrame: type = @This();
+const CallFrame = @This();
 
 /// The function being invoked.
 closure: *Obj.Closure,

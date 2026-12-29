@@ -2,7 +2,7 @@
 
 const std = @import("std");
 
-const Upvalue: type = @This();
+const Upvalue = @This();
 
 /// The offset of this upvalue in its function's upvalues array.
 offset: u8,

@@ -1,5 +1,5 @@
 //! Linked list node tracking compilation of nested classes.
-const ClassContext: type = @This();
+const ClassContext = @This();
 
 /// The next linked class context node, representing the enclosing class context,
 /// i.e. the class context *this* class context is nested within.

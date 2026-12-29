@@ -124,12 +124,13 @@ pub const Value: type = union(Value.Type) {
             return error.InvalidOperand;
         }
 
-        var buffer: ArrayList(u8) = .empty;
-        const alloc: Allocator = mem.allocator();
+        var buffer = ArrayList(u8).empty;
+        const alloc = mem.allocator();
         errdefer buffer.deinit(alloc);
 
         try buffer.print(alloc, "{f}{f}", .{ self, other });
-        const chars: []u8 = try buffer.toOwnedSlice(alloc);
+
+        const chars = try buffer.toOwnedSlice(alloc);
         errdefer alloc.free(chars);
 
         return try Obj.takeString(chars);

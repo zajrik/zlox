@@ -12,7 +12,7 @@ const allocfmt = zlox.mem.allocfmt;
 
 // =================================================================================================
 
-const Tokenizer: type = @This();
+const Tokenizer = @This();
 
 /// The source code to be tokenized.
 source: []const u8,
@@ -21,7 +21,7 @@ source: []const u8,
 ///
 /// - Call `consume()` to advance the tokenizer and return this character.
 /// - Call `advance()` to advance the tokenizer without returning this character.
-current: [*]const u8,
+cursor: [*]const u8,
 
 /// Column number of the current character to be processed.
 column: u16,
@@ -48,7 +48,7 @@ start_column: u16,
 pub fn init(source: []const u8) Tokenizer {
     return .{
         .source = source,
-        .current = source.ptr,
+        .cursor = source.ptr,
         .column = 1,
         .line = 1,
         .start = source.ptr,
@@ -70,7 +70,7 @@ pub fn next(self: *Tokenizer) ?Token {
 /// Returns the currently-processing character.
 fn consume(self: *Tokenizer) u8 {
     defer self.column += 1;
-    defer self.current += 1;
+    defer self.cursor += 1;
     return self.peek();
 }
 
@@ -111,42 +111,37 @@ fn discardWhitespace(self: *Tokenizer) void {
 /// Create and return a `Token` with the given `token_type` using the characters
 /// that have been consumed/discarded since `start` as the token lexeme.
 fn createToken(self: *Tokenizer, token_type: TokenType) Token {
-    const token_len: usize = self.current - self.start;
-    return Token.init(
-        token_type,
-        self.start[0..token_len],
-        self.start_line,
-        self.start_column,
-    );
+    const line = self.start_line;
+    const column = self.start_column;
+    const length = self.cursor - self.start;
+    const lexeme = self.start[0..length];
+
+    return .init(token_type, lexeme, line, column);
 }
 
 /// Create and return an error token with the given `err` string as the token lexeme.
 fn errorToken(self: *Tokenizer, err: []const u8) Token {
-    return Token.init(
-        .@"error",
-        err,
-        self.line,
-        self.start_column,
-    );
+    return .init(.@"error", err, self.line, self.start_column);
 }
 
 /// Peek at the current character being processed.
 ///
 /// Returns the peeked character without advancing the tokenizer.
 fn peek(self: *Tokenizer) u8 {
-    return self.current[0];
+    return self.cursor[0];
 }
 
 /// Peek at the character after the current character being processed.
 ///
 /// Returns the peeked character without advancing the tokenizer.
 fn peekNext(self: *Tokenizer) u8 {
-    return self.current[1];
+    return self.cursor[1];
 }
 
-/// Returns whether the tokenizer has reached the end of the source code.
+/// Returns whether the tokenizer has reached the end of the source input.
 fn isAtEnd(self: *Tokenizer) bool {
-    return @intFromPtr(self.current) >= @intFromPtr(self.source.ptr) + self.source.len;
+    const end = @intFromPtr(self.source.ptr) + self.source.len;
+    return @intFromPtr(self.cursor) >= end;
 }
 
 /// Peek at the current character being processed and return whether it matches
@@ -180,13 +175,14 @@ fn checkPartial(
     rest: []const u8,
     token_type: TokenType,
 ) TokenType {
-    const token_len: usize = self.current - self.start;
-    const keyword_len: usize = part.len + rest.len;
+    const token_len = self.cursor - self.start;
+    const keyword_len = part.len + rest.len;
 
     if (token_len != keyword_len) return .identifier;
 
     // Compare `rest` to the remaining token characters
-    if (std.mem.eql(u8, self.start[part.len..token_len], rest)) return token_type;
+    const remaining_chars = self.start[part.len..token_len];
+    if (std.mem.eql(u8, remaining_chars, rest)) return token_type;
 
     return .identifier;
 }
@@ -196,7 +192,7 @@ fn checkPartial(
 /// Returns the keyword token type, or `TokenType.token_identifier` if no keyword
 /// is matched.
 fn identifierType(self: *Tokenizer) TokenType {
-    const token_len: usize = self.current - self.start;
+    const token_len = self.cursor - self.start;
 
     if (token_len == 1) return .identifier;
 
@@ -298,7 +294,7 @@ fn consumeToken(self: *Tokenizer) Token {
     self.discardWhitespace();
 
     // Set token lexeme start location within source
-    self.start = self.current;
+    self.start = self.cursor;
     self.start_line = self.line;
     self.start_column = self.column;
 

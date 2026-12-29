@@ -13,7 +13,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const Method: type = @This();
+const Method = @This();
 
 /// The base lox object header.
 obj: Obj = undefined,
@@ -44,8 +44,8 @@ pub fn toValue(self: *Method) Value {
 /// Custom formatter for `Obj` values of this variant.
 pub fn format(self: *const Method, writer: *Writer) !void {
     // SAFETY: Class methods can't be declared without identifiers
-    const class: *Obj.String = self.receiver.objCast(.instance).class.identifier;
-    const method: *Obj.String = self.closure.function.identifier.?;
+    const class = self.receiver.objCast(.instance).class.identifier;
+    const method = self.closure.function.identifier.?;
 
     try writer.print("<{f} instance fn {f}()>", .{ class, method });
 }

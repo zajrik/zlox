@@ -7,7 +7,7 @@ const mem = zlox.mem;
 
 // =================================================================================================
 
-const Jump: type = @This();
+const Jump = @This();
 
 /// The instruction offset at which the tracked operand bytes begin.
 offset: usize,
@@ -19,10 +19,7 @@ next: ?*Jump = null,
 ///
 /// Returns a pointer to the allocated jump node.
 pub fn create(offset: usize, next: ?*Jump) !*Jump {
-    return try mem.createStruct(
-        Jump,
-        .{ .offset = offset, .next = next },
-    );
+    return try mem.createStruct(Jump, .{ .offset = offset, .next = next });
 }
 
 /// Destroy this `Jump` node, freeing its allocated memory.

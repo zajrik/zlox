@@ -17,7 +17,7 @@ const Value = zlox.object.Value;
 
 // =================================================================================================
 
-const Chunk: type = @This();
+const Chunk = @This();
 
 /// Compiled instruction opcodes and operands.
 instructions: ArrayList(u8) = .empty,

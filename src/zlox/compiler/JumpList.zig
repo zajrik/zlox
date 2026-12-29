@@ -12,7 +12,7 @@ const Jump = zlox.compiler.Jump;
 
 // =================================================================================================
 
-const JumpList: type = @This();
+const JumpList = @This();
 
 /// An empty jump list containing no tracked jumps.
 pub const empty: JumpList = .{};

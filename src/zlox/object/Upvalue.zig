@@ -18,7 +18,7 @@ const Writer = std.Io.Writer;
 
 // =================================================================================================
 
-const Upvalue: type = @This();
+const Upvalue = @This();
 
 /// The base lox object header.
 obj: Obj = undefined,

@@ -7,7 +7,6 @@ const debug = zlox.debug;
 const mem = zlox.mem;
 const native = zlox.vm.native;
 
-const Chunk = zlox.compiler.Chunk;
 const ClassContext = zlox.compiler.ClassContext;
 const Compiler = zlox.compiler.Compiler;
 const OpCode = zlox.compiler.OpCode;
@@ -16,7 +15,6 @@ const Tokenizer = zlox.tokenizer.Tokenizer;
 
 const Heap = zlox.object.storage.Heap;
 const Stack = zlox.object.storage.Stack;
-const StackIterator = zlox.object.storage.StackIterator;
 const Table = zlox.object.storage.Table;
 const Obj = zlox.object.Obj;
 const Value = zlox.object.Value;
@@ -27,19 +25,16 @@ const CallFrame = zlox.vm.CallFrame;
 const ExecutionResult = zlox.vm.ExecutionResult;
 const Gc = zlox.vm.Gc;
 
-const Allocator = std.mem.Allocator;
-const ArrayList = std.ArrayList;
 const Io = std.Io;
 
 const FRAME_MAX = zlox.common.FRAME_MAX;
 const STACK_MAX = zlox.common.STACK_MAX;
 
 const printf = std.debug.print;
-const countTrues = std.simd.countTrues;
 
 // =================================================================================================
 
-const Vm: type = @This();
+const Vm = @This();
 
 /// `std.Io` interface accessible from native functions.
 io: Io,
@@ -85,7 +80,7 @@ pub const Error = error{RuntimeError} || Heap.Error;
 ///
 /// The caller owns the returned pointer and is responsible for freeing it.
 pub fn create(io: Io) !*Vm {
-    const vm: *Vm = try mem.createStruct(Vm, .{ .io = io });
+    const vm = try mem.createStruct(Vm, .{ .io = io });
     vm.gc = try .create(vm);
     vm.heap = .init(&vm.strings, vm.gc);
     vm.init_string = try vm.copyString("init");
@@ -114,13 +109,15 @@ pub fn interpret(self: *Vm, source: []const u8) ExecutionResult {
 ///
 /// Returns the result of compilation or an error to be replaced with `.compile_error`.
 fn interp(self: *Vm, source: []const u8) !ExecutionResult {
-    var tokenizer: Tokenizer = .init(source);
+    // Root class context var
     var class_context: ?*ClassContext = null;
 
-    const parser: *Parser = try .create(&tokenizer);
+    var tokenizer = Tokenizer.init(source);
+
+    const parser = try Parser.create(&tokenizer);
     errdefer parser.destroy();
 
-    const compiler: *Compiler = try .create(
+    const compiler = try Compiler.create(
         .script,
         parser,
         null,
@@ -132,11 +129,11 @@ fn interp(self: *Vm, source: []const u8) !ExecutionResult {
     defer parser.destroy();
     defer compiler.destroy();
 
-    const script: *Obj.Function = try compiler.compile() orelse return .compile_error;
+    const script = try compiler.compile() orelse return .compile_error;
     defer script.destroy();
     defer self.heap.free();
 
-    const closure: *Obj.Closure = try self.createObj(
+    const closure = try self.createObj(
         .closure,
         Obj.Closure{
             .function = script,
@@ -184,10 +181,10 @@ fn errFmt(self: *Vm, comptime fmt: []const u8, args: anytype) Error {
     printf("Runtime error: " ++ fmt ++ "\n", args);
 
     // Print stack trace
-    var frames: StackIterator(CallFrame) = self.frame_stack.iter();
-    while (frames.next()) |frame| {
-        const function: *Obj.Function = frame.closure.function;
-        const instruction_offset: usize = frame.ip - function.chunk.ip() - 1;
+    var iter = self.frame_stack.iter();
+    while (iter.next()) |frame| {
+        const function = frame.closure.function;
+        const instruction_offset = frame.ip - function.chunk.ip() - 1;
 
         printf("[line {d}] in ", .{function.chunk.lineAt(instruction_offset)});
 
@@ -205,9 +202,9 @@ fn errFmt(self: *Vm, comptime fmt: []const u8, args: anytype) Error {
 
 /// Perform a binary operation with the top two number values on the stack.
 fn binaryOp(self: *Vm, op: OpCode) !void {
-    const T: Value.Type = .number;
-    const b: Value = self.stack.peek(0);
-    const a: Value = self.stack.peek(1);
+    const T = Value.Type.number;
+    const b = self.stack.peek(0);
+    const a = self.stack.peek(1);
 
     if (a.isNot(T) or b.isNot(T)) return self.err("Operands must be numbers");
 
@@ -259,7 +256,7 @@ fn captureUpvalue(self: *Vm, local: *Value) !*Obj.Upvalue {
     // Otherwise create a new upvalue to capture the given local. `next` refers
     // to an upvalue lower on the stack than the given local, so this will be
     // inserted before `next` in the linked list
-    const capture: *Obj.Upvalue = try self.createObj(
+    const capture = try self.createObj(
         .upvalue,
         Obj.Upvalue{ .location = local, .next = next },
     );
@@ -301,8 +298,8 @@ fn closeUpvalues(self: *Vm, local: *const Value) void {
 /// Returns `null` if the method doesn't exist on the given class, returns an error
 /// if something went wrong while allocating the bound method object.
 fn bindMethod(self: *Vm, class: *Obj.Class, ident: *Obj.String) !?void {
-    const method: Value = class.methods.get(ident) orelse return null;
-    const bound_method: *Obj.Method = try self.createObj(
+    const method = class.methods.get(ident) orelse return null;
+    const bound_method = try self.createObj(
         .method,
         Obj.Method{
             .receiver = self.stack.peek(0),
@@ -321,9 +318,9 @@ fn bindMethod(self: *Vm, class: *Obj.Class, ident: *Obj.String) !?void {
 fn callValue(self: *Vm, callee: Value, arg_count: u8) !void {
     if (callee.as(.obj)) |it| switch (it.type) {
         .native => |T| {
-            const native_obj: *Obj.Native = it.cast(T);
-            const native_fun: Obj.Native.FnPtr = native_obj.function;
-            const native_call_size: usize = arg_count + 1;
+            const native_obj = it.cast(T);
+            const native_fun = native_obj.function;
+            const native_call_size = arg_count + 1;
 
             if (arg_count != native_obj.arity) return self.errFmt(
                 "Expected {d} arguments, got {d}",
@@ -331,10 +328,10 @@ fn callValue(self: *Vm, callee: Value, arg_count: u8) !void {
             );
 
             // Pop args and native fn from stack (can still slice em though 👀)
-            self.stack.top -= native_call_size;
+            _ = self.stack.popN(native_call_size);
 
-            const args: []Value = self.stack.top[1..native_call_size];
-            const result: Value = native_fun(args, self);
+            const args = self.stack.top[1..native_call_size];
+            const result = native_fun(args, self);
             self.stack.push(result);
 
             return;
@@ -343,7 +340,7 @@ fn callValue(self: *Vm, callee: Value, arg_count: u8) !void {
         .closure => |T| return self.callFun(it.cast(T), arg_count),
 
         .class => |T| {
-            const instance: *Obj.Instance = try self.createObj(
+            const instance = try self.createObj(
                 .instance,
                 Obj.Instance{ .class = it.cast(T) },
             );
@@ -367,7 +364,7 @@ fn callValue(self: *Vm, callee: Value, arg_count: u8) !void {
         },
 
         .method => |T| {
-            const method: *Obj.Method = it.cast(T);
+            const method = it.cast(T);
             // Replace method closure on stack with method receiver
             self.stack.slot(arg_count).* = method.receiver;
             return self.callFun(method.closure, arg_count);
@@ -402,8 +399,8 @@ fn callFun(self: *Vm, closure: *Obj.Closure, arg_count: u8) !void {
 /// Invoke a `method` on the receiver instance found on the stack below `arg_count`
 /// argument values.
 fn invoke(self: *Vm, method: *Obj.String, arg_count: u8) !void {
-    const receiver: Value = self.stack.peek(arg_count);
-    const instance: *Obj.Instance = receiver.asObj(.instance) orelse {
+    const receiver = self.stack.peek(arg_count);
+    const instance = receiver.asObj(.instance) orelse {
         return self.err("Can't call method on non-instance value");
     };
 
@@ -451,7 +448,7 @@ fn run(self: *Vm) !ExecutionResult {
     while (true) {
         // Grab the current frame off of the callframe stack every loop. This
         // lets us enter and exit callframes with just frame_stack.push/pop
-        const frame: *CallFrame = self.frame_stack.slot(0);
+        const frame = self.frame_stack.slot(0);
 
         if (comptime debug.trace_execution) {
             if (debug.print_stack) printf("{f}", .{stack});
@@ -473,8 +470,8 @@ fn run(self: *Vm) !ExecutionResult {
 
             // Comparison ops
             .equal => {
-                const b: Value = stack.pop();
-                const a: Value = stack.pop();
+                const b = stack.pop();
+                const a = stack.pop();
                 stack.push(.Bool(a.equals(b)));
             },
             .greater => try self.binaryOp(.greater),
@@ -482,8 +479,8 @@ fn run(self: *Vm) !ExecutionResult {
 
             // Arithmetic ops
             .add => {
-                const b: Value = stack.peek(0);
-                const a: Value = stack.peek(1);
+                const b = stack.peek(0);
+                const a = stack.peek(1);
 
                 // If both values are numbers, add them
                 if (a.is(.number) and b.is(.number)) {
@@ -492,7 +489,7 @@ fn run(self: *Vm) !ExecutionResult {
                 }
 
                 // Otherwise try to concatenate values into a string
-                const c: *Obj.String = a.concat(b) catch |e| return switch (e) {
+                const c = a.concat(b) catch |e| return switch (e) {
                     error.InvalidOperand => self.errFmt(
                         "Invalid operands for '+', got: {s}, {s}",
                         .{ a.typeName(), b.typeName() },
@@ -511,7 +508,7 @@ fn run(self: *Vm) !ExecutionResult {
             .divide => try self.binaryOp(.divide),
 
             .negate => {
-                const value: Value = stack.peek(0);
+                const value = stack.peek(0);
                 if (value.isNot(.number)) return self.err(
                     "Operand must be a number",
                 );
@@ -535,12 +532,12 @@ fn run(self: *Vm) !ExecutionResult {
 
             // Variable define/get/set etc. ops
             .global_define => {
-                const ident: *Obj.String = frame.readString();
+                const ident = frame.readString();
                 _ = try self.globals.set(ident, stack.peek(0));
                 _ = stack.pop();
             },
             .global_set => {
-                const ident: *Obj.String = frame.readString();
+                const ident = frame.readString();
 
                 // If the global variable isn't defined before setting, throw a
                 // runtime error and delete the entry from the globals table
@@ -550,8 +547,8 @@ fn run(self: *Vm) !ExecutionResult {
                 }
             },
             .global_get => {
-                const ident: *Obj.String = frame.readString();
-                const value: Value = self.globals.get(ident) orelse {
+                const ident = frame.readString();
+                const value = self.globals.get(ident) orelse {
                     return self.errFmt("Undefined variable '{f}'", .{ident});
                 };
                 stack.push(value);
@@ -561,24 +558,24 @@ fn run(self: *Vm) !ExecutionResult {
             .local_get => stack.push(frame.slots[frame.readByte()]),
 
             .upvalue_set => {
-                const offset: u8 = frame.readByte();
-                const upvalue: *Obj.Upvalue = frame.closure.upvalues[offset];
+                const offset = frame.readByte();
+                const upvalue = frame.closure.upvalues[offset];
                 upvalue.location.* = stack.peek(0);
             },
             .upvalue_get => {
-                const offset: u8 = frame.readByte();
-                const upvalue: *Obj.Upvalue = frame.closure.upvalues[offset];
+                const offset = frame.readByte();
+                const upvalue = frame.closure.upvalues[offset];
                 stack.push(upvalue.location.*);
             },
 
             .property_set => {
                 // Peek instance on stack
-                const instance: *Obj.Instance = stack.peek(1).asObj(.instance) orelse {
+                const instance = stack.peek(1).asObj(.instance) orelse {
                     return self.err("Only class instances have properties");
                 };
 
                 // Set instance property/field to value on top of stack
-                const property: *Obj.String = frame.readString();
+                const property = frame.readString();
                 _ = try instance.fields.set(property, stack.peek(0));
 
                 // Pop instance from stack, leaving set expression value
@@ -587,12 +584,12 @@ fn run(self: *Vm) !ExecutionResult {
             },
             .property_get => {
                 // Peek instance on stack
-                const instance: *Obj.Instance = stack.peek(0).asObj(.instance) orelse {
+                const instance = stack.peek(0).asObj(.instance) orelse {
                     return self.err("Only class instances have properties");
                 };
 
                 // Try getting property/field from instance
-                const property: *Obj.String = frame.readString();
+                const property = frame.readString();
                 if (instance.fields.get(property)) |it| {
                     _ = stack.replace(0, it);
                     continue;
@@ -608,14 +605,14 @@ fn run(self: *Vm) !ExecutionResult {
             },
 
             .super_get => {
-                const method: *Obj.String = frame.readString();
-                const super: *Obj.Class = stack.pop().objCast(.class);
+                const super_class = stack.pop().objCast(.class);
+                const method_name = frame.readString();
 
-                // SAFETY: `this` is on the stack under the popped `super` which allows
-                // tracing `super` via the upvalues owned by the methods on `this` if
-                // a sweep is triggered by `bindMethod()` while `super` is off the stack
+                // SAFETY: `this` is on the stack under the popped `super_class` which allows
+                // tracing `super_class` via the upvalues owned by the methods on `this` if
+                // a sweep is triggered by `bindMethod()` while `super_class` is off the stack
 
-                try self.bindMethod(super, method) orelse {
+                try self.bindMethod(super_class, method_name) orelse {
                     // Return nil if super method doesn't exist
                     _ = stack.replace(0, .Nil);
                 };
@@ -623,45 +620,45 @@ fn run(self: *Vm) !ExecutionResult {
 
             // Control flow ops
             .jump_if_false => {
-                const offset: u16 = frame.readShort();
+                const offset = frame.readShort();
                 if (stack.peek(0).isFalsey()) frame.ip += offset;
             },
             .jump_if_true => {
-                const offset: u16 = frame.readShort();
+                const offset = frame.readShort();
                 if (!stack.peek(0).isFalsey()) frame.ip += offset;
             },
             .jump_if_not_nil => {
-                const offset: u16 = frame.readShort();
+                const offset = frame.readShort();
                 if (stack.peek(0).isNot(.nil)) frame.ip += offset;
             },
             .jump => {
-                const offset: u16 = frame.readShort();
+                const offset = frame.readShort();
                 frame.ip += offset;
             },
             .loop => {
-                const offset: u16 = frame.readShort();
+                const offset = frame.readShort();
                 frame.ip -= offset;
             },
 
             .call => {
-                const arg_count: u8 = frame.readByte();
+                const arg_count = frame.readByte();
                 try self.callValue(stack.peek(arg_count), arg_count);
             },
             .invoke => {
-                const method: *Obj.String = frame.readString();
-                const arg_count: u8 = frame.readByte();
-                try self.invoke(method, arg_count);
+                const method_name = frame.readString();
+                const arg_count = frame.readByte();
+                try self.invoke(method_name, arg_count);
             },
             .super_invoke => {
-                const method: *Obj.String = frame.readString();
-                const arg_count: u8 = frame.readByte();
-                const superclass: *Obj.Class = stack.pop().objCast(.class);
-                try self.invokeClassMethod(superclass, method, arg_count);
+                const super_class = stack.pop().objCast(.class);
+                const method_name = frame.readString();
+                const arg_count = frame.readByte();
+                try self.invokeClassMethod(super_class, method_name, arg_count);
             },
 
             .closure => {
-                const function: *Obj.Function = frame.readConstant().objCast(.function);
-                const closure: *Obj.Closure = try Obj.create(
+                const function = frame.readConstant().objCast(.function);
+                const closure = try Obj.create(
                     .closure,
                     Obj.Closure{
                         .function = function,
@@ -670,10 +667,10 @@ fn run(self: *Vm) !ExecutionResult {
                 );
 
                 // Capture upvalues from enclosing scopes
-                var i: u8 = 0;
+                var i: usize = 0;
                 while (i < function.upvalue_count) : (i += 1) {
-                    const is_local: bool = frame.readByte() == 1;
-                    const offset: u8 = frame.readByte();
+                    const is_local = frame.readByte() == 1;
+                    const offset = frame.readByte();
 
                     closure.upvalues[i] = it: {
                         // Capture local from the frame's stack window if upvalue is local
@@ -691,8 +688,8 @@ fn run(self: *Vm) !ExecutionResult {
             },
 
             .class => {
-                const class_ident: *Obj.String = frame.readString();
-                const class_obj: *Obj.Class = try self.createObj(
+                const class_ident = frame.readString();
+                const class_obj = try self.createObj(
                     .class,
                     Obj.Class{ .identifier = class_ident },
                 );
@@ -701,19 +698,19 @@ fn run(self: *Vm) !ExecutionResult {
             },
 
             .inherit => {
-                const superclass: Value = stack.peek(1);
-                if (!superclass.isObj(.class)) return self.err(
+                const super_class = stack.peek(1);
+                if (!super_class.isObj(.class)) return self.err(
                     "Superclass must be a class.",
                 );
 
                 // Add all methods from superclass to subclass
-                const subclass: *Obj.Class = stack.peek(0).objCast(.class);
-                try subclass.methods.addAll(&superclass.objCast(.class).methods);
+                const sub_class = stack.peek(0).objCast(.class);
+                try sub_class.methods.addAll(&super_class.objCast(.class).methods);
             },
 
             .method => {
-                const closure: Value = stack.peek(0);
-                const class: *Obj.Class = stack.peek(1).objCast(.class);
+                const closure = stack.peek(0);
+                const class = stack.peek(1).objCast(.class);
 
                 _ = try class.methods.set(frame.readString(), closure);
                 _ = stack.pop();
@@ -721,7 +718,7 @@ fn run(self: *Vm) !ExecutionResult {
 
             .@"return" => {
                 // Pop return value from value stack
-                const result: Value = stack.pop();
+                const result = stack.pop();
 
                 // Close any open upvalues on the stack within this callframe's scope
                 self.closeUpvalues(@ptrCast(frame.slots));
@@ -770,9 +767,9 @@ pub fn copyString(self: *Vm, chars: []const u8) !*Obj.String {
 
 /// Free all compile-time constant strings owned by the interned strings table.
 pub fn freeInternedConstants(self: *Vm) void {
-    var keys: Table.KeyIterator = self.strings.keys();
+    var keys = self.strings.keys();
     while (keys.next()) |it| {
-        const obj: *Obj = it.toObj();
+        const obj = it.toObj();
         if (obj.meta.is_constant) obj.destroy();
     }
 }
@@ -784,8 +781,8 @@ pub fn defineNative(
     arity: u8,
     fn_ptr: Obj.Native.FnPtr,
 ) !void {
-    const identifier: *Obj.String = try Obj.copyString(ident);
-    const native_fun: *Obj.Native = try Obj.create(
+    const identifier = try Obj.copyString(ident);
+    const native_fun = try Obj.create(
         .native,
         Obj.Native{ .arity = arity, .function = fn_ptr },
     );

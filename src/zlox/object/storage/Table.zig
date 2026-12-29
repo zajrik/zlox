@@ -24,7 +24,7 @@ const exit = std.process.exit;
 
 // =================================================================================================
 
-const Table: type = @This();
+const Table = @This();
 
 /// The number of entries within this hash-table.
 count: usize = 0,
@@ -80,11 +80,11 @@ pub fn capacity(self: *const Table) usize {
 /// algorithm for string keys and the open addressing method of entry insertion,
 /// but I certainly couldn't prove it mathmatically 🤡
 fn resize(self: *Table, new_capacity: usize) !void {
-    const new_cap: usize = @max(new_capacity, min_capacity);
+    const new_cap = @max(new_capacity, min_capacity);
     assert(new_cap > self.capacity());
 
     // Allocate and pre-populate new entries array
-    const entries: []Entry = try mem.alloc(Entry, new_cap);
+    const entries = try mem.alloc(Entry, new_cap);
     for (entries) |*entry| entry.* = .empty;
 
     self.count = 0;
@@ -102,12 +102,13 @@ fn resize(self: *Table, new_capacity: usize) !void {
 
 /// Find an `Entry` with the given `key` in the given `entries` slice.
 fn findEntry(entries: []Entry, key: *Obj.String) *Entry {
-    const mask: usize = entries.len - 1;
-    var index: usize = key.hash & mask;
+    const mask = entries.len - 1;
+    var index = key.hash & mask;
+
     var tombstone: ?*Entry = null;
 
     while (true) : (index = (index + 1) & mask) {
-        const entry: *Entry = &entries[index];
+        const entry = &entries[index];
 
         // If entry key is null but value is nil, it's an empty slot we can return.
         // If the value isn't nil then it's a tombstone, and we'll set that aside
@@ -131,16 +132,16 @@ fn findEntry(entries: []Entry, key: *Obj.String) *Entry {
 pub fn findString(self: *const Table, chars: []const u8, hash: u32) ?*Obj.String {
     if (self.count == 0 or self.capacity() == 0) return null;
 
-    const mask: usize = self.capacity() - 1;
-    var index: usize = hash & mask;
+    const mask = self.capacity() - 1;
+    var index = hash & mask;
 
     while (true) : (index = (index + 1) & mask) {
-        const entry: *Entry = &self.entries[index];
+        const entry = &self.entries[index];
 
         // If entry key isn't null, check that it's the one we're looking for
         // and return it if so
         if (entry.key) |key| {
-            const key_match: bool =
+            const key_match =
                 key.chars.len == chars.len and
                 key.hash == hash and
                 eql(u8, key.chars, chars);
@@ -159,21 +160,21 @@ pub fn findString(self: *const Table, chars: []const u8, hash: u32) ?*Obj.String
 ///
 /// Returns an error if a resize was necessary but allocation failed.
 pub fn set(self: *Table, key: *Obj.String, val: Value) !bool {
-    const new_count: usize = self.count + 1;
-    const max_load: usize = (self.capacity() * max_load_factor) / 100;
+    const new_count = self.count + 1;
+    const max_load = (self.capacity() * max_load_factor) / 100;
 
     if (new_count > max_load) try self.resize(self.capacity() * growth_factor);
 
-    const entry: *Entry = findEntry(self.entries, key);
-    const is_open: bool = entry.key == null;
+    const entry = findEntry(self.entries, key);
+    const entry_was_open = entry.key == null;
 
     // Only increase count if we're not overwriting a tombstone
-    if (is_open and entry.val.is(.nil)) self.count += 1;
+    if (!entry.isTombstone()) self.count += 1;
 
     entry.key = key;
     entry.val = val;
 
-    return is_open;
+    return entry_was_open;
 }
 
 /// Add all entries from `other` to this table.
@@ -189,7 +190,7 @@ pub fn addAll(self: *Table, other: *Table) !void {
 pub fn get(self: *const Table, key: *Obj.String) ?Value {
     if (self.count == 0) return null;
 
-    const entry: *Entry = findEntry(self.entries, key);
+    const entry = findEntry(self.entries, key);
     if (entry.key == null) return null;
 
     return entry.val;
@@ -204,7 +205,7 @@ pub fn hasKey(self: *const Table, key: *Obj.String) bool {
 ///
 /// Returns whether an entry was removed.
 pub fn delete(self: *Table, key: *Obj.String) bool {
-    const entry: *Entry = findEntry(self.entries, key);
+    const entry = findEntry(self.entries, key);
     if (entry.key == null) return false;
 
     // Replace entry with tombstone
@@ -217,7 +218,7 @@ pub fn delete(self: *Table, key: *Obj.String) bool {
 pub fn keys(self: *const Table) KeyIterator {
     return .{
         .count = self.capacity(),
-        .entries = self.entries.ptr,
+        .ptr = self.entries.ptr,
     };
 }
 
@@ -238,6 +239,13 @@ pub const Entry = struct {
     /// A tombstone `Entry` value, inserted in place of deleted entries.
     const tombstone: Entry = .{ .key = null, .val = .True };
 
+    /// Returns whether this `Entry` is a tombstone.
+    ///
+    /// A tombstone is defined as any entry with a `null` key and a non-`nil` value.
+    pub fn isTombstone(self: *const Entry) bool {
+        return self.key == null and self.val.isNot(.nil);
+    }
+
     /// Custom formatter for `Entry` values.
     pub fn format(self: Entry, writer: *Writer) !void {
         try writer.print(
@@ -254,15 +262,17 @@ pub const KeyIterator = struct {
     /// This is not a guarantee of key count.
     count: usize,
 
-    /// Pointer to the entries from which this iterator yields keys.
-    entries: [*]Entry,
+    /// Pointer into the entries array from which this iterator yields keys.
+    ptr: [*]Entry,
 
     /// Returns the next key from this iterator.
     pub fn next(self: *KeyIterator) ?*Obj.String {
         return while (self.count > 0) {
-            const entry: Entry = self.entries[0];
-            self.count -= 1;
-            self.entries += 1;
+            defer self.count -= 1;
+            defer self.ptr += 1;
+
+            const entry = &self.ptr[0];
+
             if (entry.key) |key| break key;
         } else null;
     }

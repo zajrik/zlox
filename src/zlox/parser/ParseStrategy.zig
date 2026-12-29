@@ -33,7 +33,7 @@ const Precedence = zlox.parser.Precedence;
 
 // =================================================================================================
 
-const ParseStrategy: type = @This();
+const ParseStrategy = @This();
 
 token: TokenType,
 prefix: ?ExprFn,
@@ -133,7 +133,7 @@ const strategies: [token_count]ParseStrategy = .{
 // Ensure parsing strategies are correctly ordered for indexing by token
 comptime {
     for (strategies, 0..) |strategy, actual_index| {
-        const expected_index: u8 = @backingInt(strategy.token);
+        const expected_index = @backingInt(strategy.token);
 
         if (actual_index == expected_index) continue;
 
