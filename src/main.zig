@@ -15,13 +15,13 @@ const Vm = zlox.vm.Vm;
 pub fn main(init: std.process.Init) !void {
     mem.initArena(init.arena);
 
-    const lox_code: []u8 = try readFile(init.io, "test/test.lox");
-    const vm: *Vm = try .create(init.io);
+    const lox_code = try readFile(init.io, "test/test.lox");
+    const vm = try Vm.create(init.io);
 
     defer mem.free(lox_code);
     defer vm.destroy();
 
-    const result: ExecutionResult = vm.interpret(lox_code);
+    const result = vm.interpret(lox_code);
     std.debug.print("{}\n", .{result});
 }
 
@@ -36,12 +36,12 @@ pub fn readFile(io: Io, path: []const u8) ![]u8 {
 test "main" {
     mem.init(std.testing.allocator);
 
-    const lox_code: []u8 = try readFile(std.testing.io, "test/test.lox");
-    const vm: *Vm = try .create(std.testing.io);
+    const lox_code = try readFile(std.testing.io, "test/test.lox");
+    const vm = try Vm.create(std.testing.io);
 
     defer mem.free(lox_code);
     defer vm.destroy();
 
-    const result: ExecutionResult = vm.interpret(lox_code);
+    const result = vm.interpret(lox_code);
     std.debug.print("{}\n", .{result});
 }
