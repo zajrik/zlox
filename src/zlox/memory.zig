@@ -13,35 +13,36 @@ const ArenaAllocator = std.heap.ArenaAllocator;
 // =================================================================================================
 
 var _arena: *ArenaAllocator = undefined;
-var _allocator: Allocator = undefined;
-var _initialized: bool = false;
-var _is_arena: bool = false;
+var _alloc: Allocator = undefined;
+
+var is_initialized = false;
+var is_arena = false;
 
 /// Initialize the memory module with the given `arena` allocator.
 ///
 /// The memory module may only be initialized once.
 pub fn initArena(arena: *ArenaAllocator) void {
-    if (_initialized) return;
-    _initialized = true;
-    _is_arena = true;
+    if (is_initialized) return;
+    is_initialized = true;
+    is_arena = true;
 
     _arena = arena;
-    _allocator = arena.allocator();
+    _alloc = arena.allocator();
 }
 
 /// Initialize the memory module with the given `Allocator`.
 ///
 /// The memory module may only be initialized once.
 pub fn init(a: Allocator) void {
-    if (_initialized) return;
-    _initialized = true;
+    if (is_initialized) return;
+    is_initialized = true;
 
-    _allocator = a;
+    _alloc = a;
 }
 
 /// Returns the global allocator.
 pub fn allocator() Allocator {
-    return _allocator;
+    return _alloc;
 }
 
 /// Releases all resources allocated by the global arena allocator.
@@ -51,7 +52,7 @@ pub fn allocator() Allocator {
 /// This does not need to be called if using the ArenaAllocator provided by
 /// juicy main, since that's automatically cleaned up on exit.
 pub fn deinitAllocator() void {
-    if (!_is_arena) return;
+    if (!is_arena) return;
     _arena.deinit();
 }
 
@@ -59,7 +60,7 @@ pub fn deinitAllocator() void {
 ///
 /// Returns a pointer to the allocated struct.
 pub fn create(comptime T: type) !*T {
-    return allocator().create(T);
+    return _alloc.create(T);
 }
 
 /// Allocate memory for a struct of type `T`, setting its initial value to the
@@ -67,19 +68,19 @@ pub fn create(comptime T: type) !*T {
 ///
 /// Returns a pointer to the allocated struct.
 pub fn createStruct(comptime T: type, initial: T) !*T {
-    const result: *T = try create(T);
+    const result = try create(T);
     result.* = initial;
     return result;
 }
 
 /// Allocates an array of type `T`, sized for `n` items.
 pub fn alloc(comptime T: type, n: usize) ![]T {
-    return allocator().alloc(T, n);
+    return _alloc.alloc(T, n);
 }
 
 /// Reallocates memory for `ptr` to the given `new_size`.
 pub fn realloc(ptr: anytype, new_size: usize) !@TypeOf(ptr) {
-    return allocator().realloc(ptr, new_size);
+    return _alloc.realloc(ptr, new_size);
 }
 
 /// Allocates a duplicate slice of the given type `T`.
@@ -89,22 +90,22 @@ pub fn realloc(ptr: anytype, new_size: usize) !@TypeOf(ptr) {
 ///
 /// Shortcut for `mem.allocator().dupe(...)`
 pub fn dupe(comptime T: type, m: []const T) ![]T {
-    return allocator().dupe(T, m);
+    return _alloc.dupe(T, m);
 }
 
 /// Free resources at the given pointer.
 pub fn destroy(ptr: anytype) void {
-    return allocator().destroy(ptr);
+    return _alloc.destroy(ptr);
 }
 
 /// Free an allocated array.
 pub fn free(ptr: anytype) void {
-    return allocator().free(ptr);
+    return _alloc.free(ptr);
 }
 
 /// Returns an interpolated string using `std.fmt.allocPrint`, allocating as needed.
 ///
 /// If allocation fails for any reason, returns the unformatted `fmt` string.
 pub fn allocfmt(comptime fmt: []const u8, args: anytype) []const u8 {
-    return std.fmt.allocPrint(allocator(), fmt, args) catch fmt;
+    return std.fmt.allocPrint(_alloc, fmt, args) catch fmt;
 }
