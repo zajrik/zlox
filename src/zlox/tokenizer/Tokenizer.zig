@@ -10,58 +10,95 @@ const TokenType = zlox.tokenizer.TokenType;
 const do = zlox.common.do;
 const allocfmt = zlox.mem.allocfmt;
 
+const eql = std.mem.eql;
+
 // =================================================================================================
 
 const Tokenizer = @This();
 
 /// The source code to be tokenized.
+///
+/// The tokenizer does not take ownership of this string.
 source: []const u8,
 
-/// Pointer to the current character to be processed.
+/// Cursor pointing to the next character to be consumed/discarded during tokenization.
 ///
-/// - Call `consume()` to advance the tokenizer and return this character.
-/// - Call `advance()` to advance the tokenizer without returning this character.
-cursor: [*]const u8,
+/// - Call `self.consume()` to advance the cursor and return this character.
+/// - Call `self.cursor.advance()` to advance the cursor without returning this character.
+cursor: Cursor,
 
-/// Column number of the current character to be processed.
-column: u16,
-
-/// Line number of the current character to be processed.
-line: u16,
-
-/// Pointer to the start of the currently-processing token lexeme.
+/// Cursor pointing to the beginning of the currently-processing token's lexeme.
 ///
 /// This is updated whenever we begin processing a new token.
-start: [*]const u8,
+lexeme: Cursor,
 
-/// Line at which the currently-processing token lexeme begins.
-///
-/// This is updated whenever we begin processing a new token.
-start_line: u16,
+/// Tracks a specific position within a source string via pointer.
+const Cursor = struct {
+    /// Pointer to the character at the position of this cursor.
+    ptr: [*]const u8,
 
-/// Column at which the currently-processing token lexeme begins.
-///
-/// This is updated whenever we begin processing a new token.
-start_column: u16,
+    /// The line this cursor is pointing to.
+    line: u16 = 1,
+
+    /// The column this cursor is pointing to.
+    column: u16 = 1,
+
+    /// Advance this cursor, incrementing its pointer and column by `1`.
+    fn advance(self: *Cursor) void {
+        self.ptr += 1;
+        self.column += 1;
+    }
+
+    /// Move this cursor down a line, incrementing its line number by `1` and setting
+    /// its column number to `1`.
+    ///
+    /// This does not advance the cursor pointer, call this after each `advance()`
+    /// call that steps over a newline character.
+    fn newLine(self: *Cursor) void {
+        self.line += 1;
+        self.column = 1;
+    }
+
+    /// Peek at the character this cursor is pointing to.
+    ///
+    /// Returns the peeked character.
+    fn peek(self: *const Cursor) u8 {
+        return self.ptr[0];
+    }
+
+    /// Peek at the character after the character this cursor is pointing to.
+    ///
+    /// Returns the peeked character.
+    fn peekNext(self: *const Cursor) u8 {
+        return self.ptr[1];
+    }
+};
 
 /// Initialize a new `Tokenizer` on the stack with the given source code string.
 pub fn init(source: []const u8) Tokenizer {
     return .{
         .source = source,
-        .cursor = source.ptr,
-        .column = 1,
-        .line = 1,
-        .start = source.ptr,
-        .start_line = 1,
-        .start_column = 1,
+        .cursor = .{ .ptr = source.ptr },
+        .lexeme = .{ .ptr = source.ptr },
     };
+}
+
+/// Reset this tokenizer to the beginning of its source input.
+pub fn reset(self: *Tokenizer) void {
+    self.* = init(self.source);
 }
 
 /// Consumes and returns the next `Token` from the source input, or `null` if
 /// we've reached the end of the source input.
 pub fn next(self: *Tokenizer) ?Token {
-    if (self.isAtEnd()) return null;
-    return self.consumeToken();
+    return if (!self.isAtEnd()) self.consumeToken() else null;
+}
+
+/// Returns whether the tokenizer has reached the end of the source code.
+pub fn isAtEnd(self: *Tokenizer) bool {
+    const cursor = self.cursor.ptr;
+    const end = self.source.ptr + self.source.len;
+    return @intFromPtr(cursor) >= @intFromPtr(end);
 }
 
 /// Advance the tokenizer, moving past the currently-processing character to the
@@ -69,38 +106,28 @@ pub fn next(self: *Tokenizer) ?Token {
 ///
 /// Returns the currently-processing character.
 fn consume(self: *Tokenizer) u8 {
-    defer self.column += 1;
-    defer self.cursor += 1;
-    return self.peek();
-}
-
-/// Advance the tokenizer, moving past the currently-processing character to the
-/// next character to be processed.
-///
-/// The currently-processing character will not be returned.
-fn advance(self: *Tokenizer) void {
-    _ = self.consume();
+    defer self.cursor.advance();
+    return self.cursor.peek();
 }
 
 /// Advance the tokenizer, discarding characters until we see any non-whitespace
 /// character.
 fn discardWhitespace(self: *Tokenizer) void {
-    while (true) switch (self.peek()) {
-        ' ', '\r', '\t' => self.advance(),
+    while (true) switch (self.cursor.peek()) {
+        ' ', '\r', '\t' => self.cursor.advance(),
 
         // Increment line count and reset column on newlines
         '\n' => {
-            self.advance();
-            self.line += 1;
-            self.column = 1;
+            self.cursor.advance();
+            self.cursor.newLine();
         },
 
         // Skip comments or return on single slash
         '/' => {
-            if (self.peekNext() != '/') break;
+            if (self.cursor.peekNext() != '/') break;
 
-            while (self.peek() != '\n' and !self.isAtEnd()) {
-                self.advance();
+            while (self.cursor.peek() != '\n' and !self.isAtEnd()) {
+                self.cursor.advance();
             }
         },
 
@@ -108,40 +135,25 @@ fn discardWhitespace(self: *Tokenizer) void {
     };
 }
 
+/// Set token lexeme start position to the current cursor position.
+fn beginToken(self: *Tokenizer) void {
+    self.lexeme = self.cursor;
+}
+
 /// Create and return a `Token` with the given `token_type` using the characters
 /// that have been consumed/discarded since `start` as the token lexeme.
 fn createToken(self: *Tokenizer, token_type: TokenType) Token {
-    const line = self.start_line;
-    const column = self.start_column;
-    const length = self.cursor - self.start;
-    const lexeme = self.start[0..length];
+    const line = self.lexeme.line;
+    const column = self.lexeme.column;
+    const length = self.cursor.ptr - self.lexeme.ptr;
+    const lexeme = self.lexeme.ptr[0..length];
 
     return .init(token_type, lexeme, line, column);
 }
 
 /// Create and return an error token with the given `err` string as the token lexeme.
 fn errorToken(self: *Tokenizer, err: []const u8) Token {
-    return .init(.@"error", err, self.line, self.start_column);
-}
-
-/// Peek at the current character being processed.
-///
-/// Returns the peeked character without advancing the tokenizer.
-fn peek(self: *Tokenizer) u8 {
-    return self.cursor[0];
-}
-
-/// Peek at the character after the current character being processed.
-///
-/// Returns the peeked character without advancing the tokenizer.
-fn peekNext(self: *Tokenizer) u8 {
-    return self.cursor[1];
-}
-
-/// Returns whether the tokenizer has reached the end of the source input.
-fn isAtEnd(self: *Tokenizer) bool {
-    const end = @intFromPtr(self.source.ptr) + self.source.len;
-    return @intFromPtr(self.cursor) >= end;
+    return .init(.@"error", err, self.lexeme.line, self.lexeme.column);
 }
 
 /// Peek at the current character being processed and return whether it matches
@@ -150,9 +162,9 @@ fn isAtEnd(self: *Tokenizer) bool {
 /// If the character matches, the tokenizer will advance.
 fn match(self: *Tokenizer, expected: u8) bool {
     if (self.isAtEnd()) return false;
-    if (self.peek() != expected) return false;
+    if (self.cursor.peek() != expected) return false;
 
-    self.advance();
+    self.cursor.advance();
     return true;
 }
 
@@ -175,32 +187,32 @@ fn checkPartial(
     rest: []const u8,
     token_type: TokenType,
 ) TokenType {
-    const token_len = self.cursor - self.start;
+    const token_len = self.cursor.ptr - self.lexeme.ptr;
     const keyword_len = part.len + rest.len;
 
     if (token_len != keyword_len) return .identifier;
 
     // Compare `rest` to the remaining token characters
-    const remaining_chars = self.start[part.len..token_len];
-    if (std.mem.eql(u8, remaining_chars, rest)) return token_type;
+    const remaining_chars = self.lexeme.ptr[part.len..token_len];
+    if (eql(u8, remaining_chars, rest)) return token_type;
 
     return .identifier;
 }
 
-/// Determine if the currently-processing token lexeme is a keyword or an identifier.
+/// Determine the `TokenType` of the currently-processing word token from its lexeme.
 ///
-/// Returns the keyword token type, or `TokenType.token_identifier` if no keyword
+/// Returns the matched keyword token type, or `TokenType.identifier` if no keyword
 /// is matched.
-fn identifierType(self: *Tokenizer) TokenType {
-    const token_len = self.cursor - self.start;
+fn wordType(self: *Tokenizer) TokenType {
+    const token_len = self.cursor.ptr - self.lexeme.ptr;
 
     if (token_len == 1) return .identifier;
 
-    return switch (self.start[0]) {
+    return switch (self.lexeme.peek()) {
         'a' => self.checkPartial("a", "nd", .keyword_and),
         'b' => self.checkPartial("b", "reak", .keyword_break),
 
-        'c' => switch (self.start[1]) {
+        'c' => switch (self.lexeme.peekNext()) {
             'a' => self.checkPartial("ca", "se", .keyword_case),
             'l' => self.checkPartial("cl", "ass", .keyword_class),
             'o' => self.checkPartial("co", "ntinue", .keyword_continue),
@@ -211,7 +223,7 @@ fn identifierType(self: *Tokenizer) TokenType {
         'e' => self.checkPartial("e", "lse", .keyword_else),
         'i' => self.checkPartial("i", "f", .keyword_if),
 
-        'f' => switch (self.start[1]) {
+        'f' => switch (self.lexeme.peekNext()) {
             'a' => self.checkPartial("fa", "lse", .keyword_false),
             'o' => self.checkPartial("fo", "r", .keyword_for),
             'u' => self.checkPartial("fu", "n", .keyword_fun),
@@ -223,13 +235,13 @@ fn identifierType(self: *Tokenizer) TokenType {
         'p' => self.checkPartial("p", "rint", .keyword_print),
         'r' => self.checkPartial("r", "eturn", .keyword_return),
 
-        's' => switch (self.start[1]) {
+        's' => switch (self.lexeme.peekNext()) {
             'u' => self.checkPartial("su", "per", .keyword_super),
             'w' => self.checkPartial("sw", "itch", .keyword_switch),
             else => .identifier,
         },
 
-        't' => switch (self.start[1]) {
+        't' => switch (self.lexeme.peekNext()) {
             'h' => self.checkPartial("th", "is", .keyword_this),
             'r' => self.checkPartial("tr", "ue", .keyword_true),
             else => .identifier,
@@ -242,24 +254,24 @@ fn identifierType(self: *Tokenizer) TokenType {
     };
 }
 
-/// Consume an identifier from source.
+/// Consume a word (keyword or identifier) from source.
 ///
-/// Returns the tokenized identifier.
-fn consumeIdentifier(self: *Tokenizer) Token {
-    while (isAlphaNumeric(self.peek())) self.advance();
-    return self.createToken(self.identifierType());
+/// Returns the tokenized word.
+fn consumeWord(self: *Tokenizer) Token {
+    while (isAlphaNumeric(self.cursor.peek())) self.cursor.advance();
+    return self.createToken(self.wordType());
 }
 
 /// Consumes a number literal from source.
 ///
 /// Returns the tokenized number literal.
 fn consumeNumber(self: *Tokenizer) Token {
-    while (isDigitOrSeparator(self.peek())) self.advance();
+    while (isDigitOrSeparator(self.cursor.peek())) self.cursor.advance();
 
     // Consume floating point digits if present
-    if (self.peek() == '.' and isDigitOrSeparator(self.peekNext())) {
-        self.advance();
-        while (isDigitOrSeparator(self.peek())) self.advance();
+    if (self.cursor.peek() == '.' and isDigitOrSeparator(self.cursor.peekNext())) {
+        self.cursor.advance();
+        while (isDigitOrSeparator(self.cursor.peek())) self.cursor.advance();
     }
 
     return self.createToken(.number);
@@ -268,21 +280,24 @@ fn consumeNumber(self: *Tokenizer) Token {
 /// Consumes a string literal from source.
 ///
 /// Returns the tokenized string literal.
+///
+/// Expects that the opening `"` has already been consumed.
 fn consumeString(self: *Tokenizer) Token {
-    while (self.peek() != '"' and !self.isAtEnd()) {
-        // Increment line count and reset column on new line
-        if (self.peek() == '\n') {
-            self.line += 1;
-            self.column = 1;
+    while (self.cursor.peek() != '"' and !self.isAtEnd()) {
+        // TODO: Remove support for line breaks in normal strings, consider adding
+        // a proper, separate multi-line string syntax
+        if (self.cursor.peek() == '\n') {
+            self.cursor.advance();
+            self.cursor.newLine();
+        } else {
+            self.cursor.advance();
         }
-
-        self.advance();
     }
 
     if (self.isAtEnd()) return self.errorToken("Unterminated string.");
 
     // Consume closing quote
-    self.advance();
+    self.cursor.advance();
 
     return self.createToken(.string);
 }
@@ -292,17 +307,13 @@ fn consumeString(self: *Tokenizer) Token {
 /// Returns the consumed token.
 fn consumeToken(self: *Tokenizer) Token {
     self.discardWhitespace();
-
-    // Set token lexeme start location within source
-    self.start = self.cursor;
-    self.start_line = self.line;
-    self.start_column = self.column;
+    self.beginToken();
 
     if (self.isAtEnd()) return self.createToken(.eof);
 
-    const char: u8 = self.consume();
+    const char = self.consume();
 
-    if (isAlpha(char)) return self.consumeIdentifier();
+    if (isAlpha(char)) return self.consumeWord();
     if (isDigit(char)) return self.consumeNumber();
 
     return switch (char) {
@@ -329,9 +340,9 @@ fn consumeToken(self: *Tokenizer) Token {
         '!' => self.createToken(if (self.match('=')) .bang_equal else .bang),
         '<' => self.createToken(if (self.match('=')) .less_equal else .less),
         '>' => self.createToken(if (self.match('=')) .greater_equal else .greater),
-        '=' => switch (self.peek()) {
-            '=' => do(self.advance(), self.createToken(.equal_equal)),
-            '>' => do(self.advance(), self.createToken(.arrow)),
+        '=' => switch (self.cursor.peek()) {
+            '=' => do(self.cursor.advance(), self.createToken(.equal_equal)),
+            '>' => do(self.cursor.advance(), self.createToken(.arrow)),
             else => self.createToken(.equal),
         },
 
@@ -343,7 +354,10 @@ fn consumeToken(self: *Tokenizer) Token {
 
 /// Return whether the given `char` is a digit character.
 fn isDigit(char: u8) bool {
-    return char >= '0' and char <= '9';
+    return switch (char) {
+        '0'...'9' => true,
+        else => false,
+    };
 }
 
 /// Return whether the given `char` is a digit character or an underscore.
@@ -353,11 +367,10 @@ fn isDigitOrSeparator(char: u8) bool {
 
 /// Return whether the given `char` is an alpha character.
 fn isAlpha(char: u8) bool {
-    // zig fmt: off
-    return (char >= 'a' and char <= 'z')
-        or (char >= 'A' and char <= 'Z')
-        or char == '_';
-    // zig fmt: on
+    return switch (char) {
+        'a'...'z', 'A'...'Z', '_' => true,
+        else => false,
+    };
 }
 
 /// Return whether the given `char` is an alphanumeric character.
